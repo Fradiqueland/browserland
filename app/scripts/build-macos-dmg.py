@@ -35,7 +35,8 @@ def build():
  CACHE.mkdir(parents=True,exist_ok=True)
  gozip=CACHE/pins['go']['filename']
  download('https://go.dev/dl/'+gozip.name,gozip,pins['go']['sha256'])
- if not (CACHE/'go/bin/go.exe').exists():extract(gozip,CACHE)
+ go_dir=CACHE/pins['go']['version']
+ if not (go_dir/'go/bin/go.exe').exists():extract(gozip,go_dir)
  modulezip=CACHE/'go-dmg-writer.zip'
  module='github.com/jetbrains/go-dmg-writer'
  download('https://proxy.golang.org/'+module+'/@v/'+pins['moduleVersion']+'.zip',modulezip,pins['moduleZipSha256'])
@@ -43,10 +44,10 @@ def build():
  if not writer.exists():extract(modulezip,CACHE/'module')
  for src,dest in [('mac-dmg-zip.go','zip_adapter.go'),('mac-dmg-create.go','create_zip.go'),('mac-dmg-zip_test.go','zip_adapter_test.go'),('mac-dmg-main.go','cmd/browserland-dmg/main.go')]:
   target=writer/dest;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(SCRIPTS/src,target)
- env=dict(os.environ,GOROOT=str(CACHE/'go'),GOPATH=str(CACHE/'gopath'),GOCACHE=str(CACHE/'gocache'),
+ env=dict(os.environ,GOROOT=str(go_dir/'go'),GOPATH=str(CACHE/'gopath'),GOCACHE=str(CACHE/'gocache'),
           GOMODCACHE=str(CACHE/'gomodcache'),GOTOOLCHAIN='local',CGO_ENABLED='0',
           GOPROXY='https://proxy.golang.org',GOSUMDB='sum.golang.org')
- exe=CACHE/'browserland-dmg.exe';go=CACHE/'go/bin/go.exe'
+ exe=CACHE/'browserland-dmg.exe';go=go_dir/'go/bin/go.exe'
  subprocess.run([go,'test','./...'],cwd=writer,env=env,check=True)
  subprocess.run([go,'build','-o',exe,'./cmd/browserland-dmg'],cwd=writer,env=env,check=True)
  subprocess.run([exe,source,output,CACHE],check=True)

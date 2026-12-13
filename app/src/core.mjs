@@ -70,7 +70,7 @@ export class Store{
   // saved setting and the original managed data available when switching back.
   for(const profile of this.state.profiles)if(profile.launchMode===undefined)profile.launchMode=['chrome','chromium','edge'].includes(profile.engine)?'plain':'managed';
   this.state.schema=2;this.state.groups=groupNames(this.state.groups);ensureProfileGroups(this.state,this.state.profiles);
-  this.state.settings={appearance:this.state.settings?.appearance==='modern'?'modern':'classic',theme:this.state.settings?.theme==='light'?'light':'dark',language:normalizeLanguage(this.state.settings?.language)};
+  this.state.settings={performance:['eco','fast'].includes(this.state.settings?.performance)?this.state.settings.performance:'balanced',appearance:this.state.settings?.appearance==='modern'?'modern':'classic',theme:this.state.settings?.theme==='light'?'light':'dark',language:normalizeLanguage(this.state.settings?.language)};
  }
  save(){const temp=this.file+'.tmp';if(existsSync(this.file))copyFileSync(this.file,this.file+'.backup');writeFileSync(temp,JSON.stringify(this.state,null,2),{mode:0o600});renameSync(temp,this.file);}
  get(id){const p=this.state.profiles.find(p=>p.id===id);if(!p)throw Error('Perfil não encontrado.');return p;}

@@ -6,7 +6,7 @@ WORK=ROOT/'.cache/electron-installer'
 PINNED={
  'nsis-3.13.zip':('https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip','ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'),
  'nsis-3.13-src.tar.bz2':('https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13-src.tar.bz2','a8ffe024602d46b6d766f9e1ce30c324ad2a24daeacd3efc2642d436a0c157ac'),
- 'zlib.tar.gz':('https://zlib.net/zlib-1.3.2.tar.gz','bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16'),
+ 'zlib.tar.gz':('https://zlib.net/fossils/zlib-1.3.2.tar.gz','bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16'),
 }
 
 def fetch(name):
@@ -30,11 +30,12 @@ def main():
  print('Preparing native x64 build-only compiler; installed application is unchanged.',flush=True)
  for name in ['nsis-3.13-src.tar.bz2','zlib.tar.gz']:
   with tarfile.open(fetch(name)) as archive:archive.extractall(WORK,filter='data')
- with urllib.request.urlopen('https://pypi.org/pypi/scons/4.10.1/json',timeout=30) as response:metadata=json.load(response)
+ with urllib.request.urlopen('https://pypi.org/pypi/scons/4.11.1/json',timeout=30) as response:metadata=json.load(response)
  wheel=next(item for item in metadata['urls'] if item['filename'].endswith('.whl'));file=WORK/wheel['filename']
  if not file.exists():urllib.request.urlretrieve(wheel['url'],file)
- if hashlib.sha256(file.read_bytes()).hexdigest()!='bd9d1c52f908d874eba92a8c0c0a8dcf2ed9f3b88ab956d0fce1da479c4e7126':raise ValueError('SCons checksum mismatch')
- extract_zip(file,WORK/'python-tools')
+ if hashlib.sha256(file.read_bytes()).hexdigest()!='454cef364348053422696e3d2ecb4fa593c96a624f955842eaaea64f95c8d11d':raise ValueError('SCons checksum mismatch')
+ tools_dir=WORK/file.stem
+ extract_zip(file,tools_dir)
  vs=Path(os.environ.get('ProgramFiles','C:/Program Files'))/'Microsoft Visual Studio'
  candidates=[p for p in vs.glob('*/*/VC/Tools/MSVC/*') if (p/'bin/Hostx64/x64/cl.exe').is_file()]
  if not candidates:raise FileNotFoundError('Native build fallback requires Visual C++ x64 Build Tools')
@@ -44,7 +45,7 @@ def main():
  binary=vc/'bin/Hostx64/x64';env=dict(os.environ)
  env['PATH']=str(binary)+';'+str(sdk_root/'bin'/version/'x64')+';'+env['PATH']
  env['INCLUDE']=';'.join(str(p) for p in [vc/'include',sdk_root/'Include'/version/'ucrt',sdk_root/'Include'/version/'shared',sdk_root/'Include'/version/'um',sdk_root/'Include'/version/'winrt'])
- env['LIB']=';'.join(str(p) for p in [vc/'lib/x64',sdk_root/'Lib'/version/'ucrt/x64',sdk_root/'Lib'/version/'um/x64']);env['PYTHONPATH']=str(WORK/'python-tools')
+ env['LIB']=';'.join(str(p) for p in [vc/'lib/x64',sdk_root/'Lib'/version/'ucrt/x64',sdk_root/'Lib'/version/'um/x64']);env['PYTHONPATH']=str(tools_dir)
  subprocess.run([str(binary/'nmake.exe'),'/nologo','/f','win32/Makefile.msc'],cwd=WORK/'zlib-1.3.2',env=env,check=True,timeout=120)
  source=WORK/'nsis-3.13-src';config=source/'SConstruct';text=config.read_text()
  # Host compiler is x64; its default output uses the official x86-Unicode

@@ -1,65 +1,108 @@
-# Browserland
+<div align="center">
+  <img src="app/ui/assets/app-icon.png" width="104" alt="Browserland">
+  <h1>Browserland</h1>
+  <p>Keep work, client and personal accounts in separate browser profiles.</p>
+  <p>
+    <a href="https://github.com/Fradiqueland/browserland/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Fradiqueland/browserland?color=6753CE&label=Latest"></a>
+    <a href="https://github.com/Fradiqueland/browserland/actions/workflows/build-release.yml"><img alt="Installer checks" src="https://github.com/Fradiqueland/browserland/actions/workflows/build-release.yml/badge.svg"></a>
+  </p>
+  <p><a href="https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Windows-Setup.zip"><strong>Download for Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Mac-Universal.zip"><strong>Download for Mac</strong></a> &nbsp; · &nbsp; <a href="https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Tutorial.zip"><strong>PDF tutorial</strong></a></p>
+</div>
 
-Browser profile manager for Windows and macOS, created by Antonio Fradique.
+## Downloads
 
-Source repository: [Fradiqueland/browserland](https://github.com/Fradiqueland/browserland).
+Choose one ZIP and extract it before opening the installer. Each link follows the latest published release.
 
-## Browserland 0.22.3
+| Platform | Recommended download | Other formats |
+| :-- | :-- | :-- |
+| **Windows x64** | [Setup · EXE](https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Windows-Setup.zip) | [Portable · EXE](https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Windows-Portable.zip) |
+| **macOS 13+** · Intel and Apple Silicon | [Universal installer · PKG](https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Mac-Universal.zip) | [Portable app](https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Mac-Portable.zip) · [Disk image · DMG](https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Mac-DMG.zip) |
+| **User guide** | [Multilingual tutorial · PDF](https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Tutorial.zip) | [Read online](app/docs/Browserland-Manual-Multilingue-0.22.0.pdf) |
 
-The sidebar includes **Download PDF Tutorial** in all eleven interface languages, opening [the Browserland tutorial](https://antoniofradique.net/browserland-pdf-tutorial) in the default browser.
+Electron and Chromium come bundled. The Mac packages are unsigned and have not been notarized. [All versions, checksums and verification reports](https://github.com/Fradiqueland/browserland/releases)
 
-The universal Mac `.pkg` installs Browserland in Applications and includes both Intel and Apple Silicon runtimes. Installed profiles are stored in `~/Library/Application Support/Browserland`, outside the app, so subsequent PKG updates preserve them. When moving from a portable version, close every window, back up the complete `data` folder and copy it to that location before first launch. Do not overwrite an existing workspace. The installer leaves portable data untouched.
+## Your first profile
 
-## Browserland 0.22.2
+1. Choose **Create profile** and give it a name you will recognize.
+2. Select the bundled Chromium browser, or use an installed copy of Google Chrome or Microsoft Edge. Use normal browsing to sign in through the browser's own interface.
+3. Pick your startup pages, add a group and save. Click **Open** to launch the profile.
 
-Version 0.22.2 configures the circular blue Windows icons automatically on installation and update. Desktop and Start menu shortcuts and the installed-app entry use a versioned icon file, and existing taskbar shortcuts targeting this installation are refreshed without changing other apps or profile data. The automated build publishes packages only after the Windows installer and Mac package checks pass. Downloads appear on [GitHub Releases](https://github.com/Fradiqueland/browserland/releases).
+Each profile has its own local browsing data. You can group profiles, pin frequently used ones and export settings. Normal and customized modes use separate storage. Websites control their own sign-in requirements.
 
-Browserland is the new name of the application. The interface, application icons, menus, exported files, launchers and current Windows/Mac packages use the new identity.
+## Working with profiles
 
-- One **Open** button for Chromium, Google Chrome and Microsoft Edge.
-- Separate persistent sessions for each profile, with normal browsing selected by default for full browsers.
-- An embedded browser and a customized mode for profile identity and API settings.
-- Groups, search, configuration import/export, extensions and eleven interface languages.
-- Explicit proxy routing; application-managed proxy credentials require customized mode.
-- Local storage, portable Mac operation and a Windows installer with Desktop/Start menu shortcuts.
+| In the 0.23 series | How to use it |
+| --- | --- |
+| Performance | In Settings, choose Economy (5 minutes), Balanced (20 minutes) or Maximum performance (no automatic suspension). The timer applies to eligible hidden tabs in the embedded browser. Full browsers manage their own tabs. |
+| Memory | Run diagnostics in Settings for an estimated memory snapshot of open profiles and a check for missing browsers. |
+| Organization | Select Manual order and drag a profile avatar or use Alt + Up/Down. Pinned profiles stay together. |
+| Recovery | After an interrupted session, choose which profiles to reopen. Daily backups retain up to seven sets of profile configurations. Use Import to restore configurations as separate profiles. |
 
-Normal browsing does not apply the application's identity/API overrides. The native browser manages its tabs, bookmarks, extensions, downloads and session data. Google acceptance is controlled by Google; successful login in a clean Chrome diagnostic does not establish acceptance in every engine or profile.
+## Updating safely
 
-## Updating and existing data
+Close all profile windows and the manager first. Back up your data directory before changing installation type.
 
-Close the application and every profile browser before updating. The Windows EXE installer detects the previous registered EXE installation and reuses its directory, preserving `data`. New installations use `%LOCALAPPDATA%\Programs\Browserland`. The existing directory may retain its original name to avoid moving profile data. An older MSI installation must be removed through Windows Settings before using the EXE installer.
+- **Windows** — run Setup over the previous EXE installation. It reuses the registered directory and preserves the data folder. For an older MSI installation, back up your data and uninstall the MSI through Windows Settings first.
+- **Mac installer** — the PKG installs in Applications. Profiles live in `~/Library/Application Support/Browserland`.
+- **Portable** — keep the entire extracted folder together. Preserve the existing `data` folder. Before switching to the Mac installer, copy your backed-up portable data to the Application Support location before first launch. Keep both backups if a workspace already exists.
 
-On macOS, keep the existing `data` directory beside `Browserland.app` when replacing the application package. Keep the complete portable bundle and its symbolic links. The package contains both Intel and Apple Silicon runtimes and requires macOS 13 or later.
+<details>
+<summary><strong>Permanent download URLs</strong></summary>
 
-Old configuration files and encrypted exports remain readable. New exports use `browserland-*` format identifiers. `BROWSERLAND_*` environment variables take precedence, with the old variable names accepted as compatibility aliases. Existing macOS workspaces retain the internal encryption identity required to access their prior Keychain data. Compatibility identifiers and immutable historical archive names are intentionally retained in migration code and historical reports.
+Windows installer
 
-The 0.22.2 build produces `Browserland-0.22.2-Windows-Setup.exe`, `Browserland-0.22.2-Windows-Portable.exe`, `Browserland-0.22.2-mac.dmg` and `Browserland-0.22.2-Mac-Portable.zip`. Distribution binaries and private profile data are excluded from this source repository.
+```text
+https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Windows-Setup.zip
+```
 
-## Development and verification
+Windows portable
+
+```text
+https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Windows-Portable.zip
+```
+
+Universal Mac installer
+
+```text
+https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Mac-Universal.zip
+```
+
+Mac portable
+
+```text
+https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Mac-Portable.zip
+```
+
+Mac disk image
+
+```text
+https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Mac-DMG.zip
+```
+
+PDF tutorial
+
+```text
+https://github.com/Fradiqueland/browserland/releases/latest/download/Browserland-Tutorial.zip
+```
+
+</details>
+
+<details>
+<summary><strong>Development and release verification</strong></summary>
+
+Use Node.js 24 or later to run the application tests.
 
 ```sh
 cd app
 npm test
 ```
 
-Development requires Node.js 24 or later. Windows preparation scripts pin Electron and Chromium runtimes; users of the packaged app do not need separate runtime installations. `scripts/verify-desktop.ps1` exercises the application with isolated test data.
+[GitHub Actions](.github/workflows/build-release.yml) resolves compatible runtime versions, builds the desktop packages and checks the Windows installer and the universal Mac PKG. Publication verifies the package receipts and the complete draft before making the release public. The [release script](app/scripts/ci-publish-release.py) generates the same ZIP names for every version.
 
-Packaging entry points:
+The optional REA submodule is a development tool. Browserland declares `UNLICENSED`. Third-party components retain their respective licenses.
 
-- `.github/workflows/build-release.yml` builds from a clean checkout on isolated Windows runners, validates the packages and publishes checksums with the release. It runs when the package version, icon or CI scripts change on `main`, and can also be started manually.
-- `scripts/ci-build-windows.ps1` and `scripts/ci-build-macos.ps1` prepare the public build dependencies and run package verification. Windows Chromium resolves an official snapshot revision once and records the selected revision in the release evidence; previous local runtime bytes are not available to a clean build.
-- `scripts/build-electron-installer.py --base-setup <verified-prior-installer>` builds the Windows NSIS installer.
-- `scripts/verify-electron-payload.py` checks every packaged file and compares shipped sources with the workspace.
-- `scripts/update-portable-sources.py --mac <verified-prior-mac-archive>` updates the portable Mac package while preserving native runtime bytes and symbolic links.
-- The remaining Windows portable/MSI and Mac bundle builders are development alternatives and may require locally prepared toolchains.
+</details>
 
-The earlier 0.22.0 `npm test` run passed 99 tests; three Windows junction-dependent tests could not create their fixtures because the sandbox rejected the required operation (`EPERM`). The three portable-package rebrand tests also passed. All 391 Windows payload files and 2,660 Mac manifest entries were verified, including 38 Mac symbolic links. Detailed historical checks and package hashes are recorded in [the 0.22.0 release notes](app/docs/Browserland-0.22.0.md). The workflow records current results and tests native Windows installation and updates using isolated shortcuts, pinned links, registry entries and profile fixtures. Publication requires icon and shortcut migration checks to pass. Real macOS/Keychain execution, signing and notarization remain unverified.
+---
 
-The optional `rea` submodule pins [morluto/rea](https://github.com/morluto/rea). It is a development tool and is not required to run Browserland.
-
-## License and credits
-
-The application declares `UNLICENSED`; a public source backup does not grant an open-source license. Electron, Chromium, REA and other third-party components retain their own licenses and notices.
-
-Created by **Antonio Fradique** - [More products](https://AntonioFradique.net).
-
+Created by **Antonio Fradique** · [More products](https://antoniofradique.net)

@@ -21,6 +21,8 @@ import {CLOSE_STANDARD} from './standard-browser.mjs';
 import {pageContextItems,editingItems,webLink} from './page-context-menu.mjs';
 import {Store,validateProfile,safeURL,text,encryptBundle,decryptBundle,configurationBundle,configurationInputs,importProfileConfiguration,cookieForImport,startupURLs,clearPlan,matchesProxyAuthority} from './core.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+import {modes,maintainWorkspace,recoveryJournal,profileMemory,newerVersion,regulateTabs,thaw,reorder,progressEvent,keepDownloads} from './performance.mjs';
+let journal,availableUpdate,updateInFlight;
 const applicationVersion=JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version;
 const dataRoot=applicationDataDirectory({appRoot:root,packaged:app.isPackaged,override:environmentValue('DATA')});
 mkdirSync(dataRoot,{recursive:true});mkdirSync(join(dataRoot,'engine'),{recursive:true});app.setPath('userData',join(dataRoot,'engine'));app.setName(encryptionApplicationName(dataRoot));app.setAboutPanelOptions({applicationName:APPLICATION_NAME,applicationVersion});if(process.platform==='win32')app.setAppUserModelId(APPLICATION_ID);
@@ -35,15 +37,19 @@ const downloads=new Map();
 function trace(stage){if(isTest){appendFileSync(join(dataRoot,'progress.log'),new Date().toISOString()+' '+stage+'\n');}}
 if(!app.requestSingleInstanceLock()){app.quit();}else{app.on('second-instance',()=>{manager?.show();manager?.focus();});}
 let manager,store,quitting=false,quitPromise,closingManager=false,quitPrompt=false;const profileClosures=new Map();
-const nativeBrowsers=new NativeBrowsers({appRoot:root,dataRoot,headlessByDefault:process.argv.includes('--native-ui-tests'),decrypt:secret=>safeStorage.decryptString(Buffer.from(secret,'base64')),changed:()=>{if(store){store.save();broadcast();}},history:(id,url,title)=>{store.history(id,url,title);broadcast();},error:report});
+const nativeBrowsers=new NativeBrowsers({appRoot:root,dataRoot,headlessByDefault:process.argv.includes('--native-ui-tests'),decrypt:secret=>safeStorage.decryptString(Buffer.from(secret,'base64')),changed:()=>{if(store){
+ for(const p of store.state.profiles){
+  if(p.engine&&p.engine!=='embedded'&&!journal?.pending.has(p.id))journal?.set(p.id,nativeBrowsers.records.has(p.id));
+ }
+ store.save();broadcast();}},history:(id,url,title)=>{store.history(id,url,title);broadcast();},error:report});
 const browsers=new Map(),sessions=new Map(),trusted=new Set(),webOwners=new Map(),errors=[];
 function profilePath(id){if(!/^[0-9a-f-]{36}$/i.test(id))throw Error('Identificador inválido.');return join(dataRoot,'profiles',id);}
 function publicProfile(p){const {proxySecret,...value}=p;return {...value,hasProxyPassword:!!proxySecret,engine:p.engine||'embedded',standardRunning:nativeBrowsers.isStandard(p.id),busy:profileTasks.has(p.id),running:browsers.has(p.id)||nativeBrowsers.has(p.id)||profileClosures.has(p.id)};}
-function state(){return {...store.state,profiles:store.state.profiles.map(publicProfile),runtime:{version:applicationVersion,electron:process.versions.electron,chromium:process.versions.chrome,nativeEngines:nativeBrowsers.available()},errors:errors.slice(-10)};}
+function state(){return {...store.state,recoverable:[...journal?.pending||[]],availableUpdate,profiles:store.state.profiles.map(publicProfile),runtime:{version:applicationVersion,electron:process.versions.electron,chromium:process.versions.chrome,nativeEngines:nativeBrowsers.available()},errors:errors.slice(-10)};}
 function broadcast(){if(manager&&!manager.isDestroyed())manager.webContents.send('workspace-changed',state());for(const b of browsers.values())update(b);}
 function uiText(key){return translate(key,store?.state.settings.language||'en');}
 function uiMessage(key,values){return uiText(key).replace(/\{(\w+)\}/g,(_,name)=>String(values[name]??''));}
-function report(e){errors.push({at:new Date().toISOString(),message:String(e.message||e)});broadcast();}
+function report(e){if(errors.length>=30)errors.shift();errors.push({at:new Date().toISOString(),message:String(e.message||e)});broadcast();}
 function failIfRunning(id){profileTasks.assertAvailable(id);if(store.state.downloads.some(d=>d.profileId===id&&downloads.has(d.id)))throw Error('Termine ou cancele as transferencias deste perfil antes de o alterar.');if(browsers.has(id)||openingProfiles.has(id)||nativeBrowsers.has(id)||profileClosures.has(id))throw Error('Feche este perfil antes de alterar a configuração.');}
 function securePreferences(extra={}){return {contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,backgroundThrottling:!(isTest||process.argv.includes('--ui-suite')),...extra};}
 function createShell(file,options={}){
@@ -70,6 +76,10 @@ async function sessionFor(p){
   if(!/^https?:\/\//.test(origin)){callback(false);return;}
   if(permission==='geolocation'&&store.get(p.id).geolocation&&store.get(p.id).geolocationEnabled!==false){callback(true);return;}
   if(!['media','notifications','fullscreen','clipboard-sanitized-write','geolocation'].includes(permission)){callback(false);return;}
+  if(permission==='media'){
+   const tab=browsers.get(p.id)?.tabs.find(t=>t.view.webContents===wc);
+   if(tab){tab.hasMediaPermission=true;thaw(tab).catch(report);}
+  }
   const key=permission+'|'+origin;
   if(permissionChoices.has(key)){callback(permissionChoices.get(key));return;}
   const owner=browsers.get(p.id)?.window;
@@ -80,13 +90,24 @@ async function sessionFor(p){
  ses.on('will-download',(_event,item)=>{
   const downloadId=randomUUID();
   const record={id:downloadId,profileId:p.id,name:item.getFilename(),url:item.getURL(),state:'progressing',received:0,total:item.getTotalBytes(),at:new Date().toISOString(),path:''};
-  store.state.downloads??=[];store.state.downloads.unshift(record);store.state.downloads=store.state.downloads.slice(0,500);downloads.set(downloadId,item);
-  let lastUpdate=0;item.on('updated',(_event,state)=>{record.state=item.isPaused()?'paused':state;record.received=item.getReceivedBytes();record.total=item.getTotalBytes();if(Date.now()-lastUpdate>250||state!=='progressing'){lastUpdate=Date.now();broadcast();}});
-  item.on('done',(_event,state)=>{record.state=state;record.received=item.getReceivedBytes();record.path=state==='completed'?item.getSavePath():'';downloads.delete(downloadId);store.save();broadcast();});
+  store.state.downloads??=[];store.state.downloads.unshift(record);downloads.set(downloadId,item);
+  store.state.downloads=keepDownloads(store.state.downloads,downloads);
+  for(const tab of browsers.get(p.id)?.tabs||[])thaw(tab).catch(report);
+  let lastUpdate=0;
+  item.on('updated',(_event,state)=>{
+   const previous=record.state;
+   record.state=item.isPaused()?'paused':state;
+   record.received=item.getReceivedBytes();record.total=item.getTotalBytes();
+   const now=Date.now();
+   if(now-lastUpdate<modes[store.state.settings.performance].progressMs&&previous===record.state)return;
+   lastUpdate=now;
+   if(manager&&!manager.isDestroyed())manager.webContents.send('workspace-changed',progressEvent(record));
+  });
+  item.on('done',(_event,state)=>{record.state=state;record.received=item.getReceivedBytes();record.path=state==='completed'?item.getSavePath():'';downloads.delete(downloadId);store.state.downloads=keepDownloads(store.state.downloads,downloads);store.save();broadcast();});
   store.save();broadcast();
   if(isTest)item.setSavePath(join(dataRoot,'download-'+downloadId+'.txt'));
   else item.setSaveDialogOptions({title:uiText('Guardar ficheiro')+' · '+p.name,defaultPath:item.getFilename()});
-  item.on('done',(_event,result)=>{if(result!=='completed')report(Error('Download '+result+': '+item.getFilename()));});
+  item.on('done',(_event,result)=>{if(result==='interrupted')report(Error('Download '+result+': '+item.getFilename()));});
  });
  for(const extension of p.extensions){try{if(!ses.extensions.getExtension(extension.id))await ses.extensions.loadExtension(extensionPath(dataRoot,p.id,extension),{allowFileAccess:false});}catch(e){report(Error('Extensão '+extension.name+': '+e.message));}}
  sessions.set(p.id,ses);return ses;
@@ -104,7 +125,10 @@ function openBookmarkEditor(record){
 function update(record){if(!record.window.isDestroyed())record.window.webContents.send('workspace-changed',browserState(record));}
 function activate(record,id,focus=false){
  const tab=record.tabs.find(t=>t.id===id);if(!tab)throw Error('Separador não encontrado.');
+ const old=record.tabs.find(t=>t.id===record.activeId);
+ if(old&&old!==tab)old.hiddenAt=Date.now();
  record.activeId=id;
+ thaw(tab).catch(report);
  for(const item of record.tabs)item.view.setVisible(item===tab);
  record.window.contentView.addChildView(tab.view);
  resize(record);update(record);if(focus)tab.view.webContents.focus();
@@ -119,8 +143,10 @@ async function addTab(record,url='about:blank',{background=false}={}){
  if(record.window.isDestroyed()||profileClosures.has(record.profile.id))throw Error('O perfil está a fechar.');
  if(record.tabs.length>=30)throw Error('Limite de 30 separadores por janela.');
  const view=new WebContentsView({webPreferences:securePreferences({session:ses})});view.setBackgroundColor('#11131e');
- const wc=view.webContents,tab={id:randomUUID(),view,title:'Novo separador'};
+ const wc=view.webContents,tab={id:randomUUID(),view,hiddenAt:Date.now(),title:'Novo separador'};
  webOwners.set(wc.id,record.profile.id);record.tabs.push(tab);view.setVisible(false);if(!background||!record.activeId)activate(record,tab.id);else{resize(record);update(record);}
+ wc.on('media-started-playing',()=>{tab.playing=true;thaw(tab).catch(report);});
+ wc.on('media-paused',()=>{tab.playing=false;});
  wc.setWebRTCIPHandlingPolicy(record.profile.blockWebRTC?'disable_non_proxied_udp':'default');
  wc.setWindowOpenHandler(({url,disposition})=>{const target=webLink(url);if(target)newBrowserTab(record,{url:target,background:disposition==='background-tab'}).catch(report);return {action:'deny'};});
  wc.on('will-navigate',(e,url)=>{if(!/^https?:\/\//.test(url)&&url!=='about:blank')e.preventDefault();});
@@ -201,7 +227,9 @@ function tabMenu(record,id){
  Menu.buildFromTemplate([item('Duplicar separador','duplicate'),item('Recarregar','reload'),{label:uiText('Silenciar separador'),type:'checkbox',checked:tab.view.webContents.isAudioMuted(),click:()=>tabCommand(record,id,'mute').catch(report)},{type:'separator'},item('Mover para a esquerda','left',index>0),item('Mover para a direita','right',index<record.tabs.length-1),{type:'separator'},item('Fechar separador','close'),item('Fechar outros separadores','others',record.tabs.length>1),item('Fechar separadores à direita','after',index<record.tabs.length-1)]).popup({window:record.window});
 }
 async function openProfileInner(id,options={}){
- const configured=store.get(id);if(configured.engine&&configured.engine!=='embedded'){const record=await nativeBrowsers.open(configured,options);configured.lastOpened=new Date().toISOString();configured.useCount=(configured.useCount||0)+1;store.save();broadcast();return record;}
+ const configured=store.get(id);if(configured.engine&&configured.engine!=='embedded'){const launch=options.restore?{...configured,startupMode:'restore'}:configured;
+ const record=await nativeBrowsers.open(launch,options);
+ journal?.set(id,true);configured.lastOpened=new Date().toISOString();configured.useCount=(configured.useCount||0)+1;store.save();broadcast();return record;}
  if(browsers.has(id)){const b=browsers.get(id);if(!isTest){b.window.show();b.window.focus();}return b;}
  const p=store.get(id);await sessionFor(p);
  const window=createShell('browser.html',{width:p.width,height:p.height,title:p.name+' · Browserland',minWidth:320,minHeight:240});
@@ -209,10 +237,12 @@ async function openProfileInner(id,options={}){
  window.on('resize',()=>resize(record));for(const name of ['enter-full-screen','leave-full-screen'])window.on(name,()=>{resize(record);update(record);});window.on('close',()=>saveTabState(record));
  window.webContents.on('did-finish-load',()=>update(record));
  window.on('closed',()=>{
-  const closing=Promise.all([...record.pendingContents,...record.tabs.map(t=>closeWebContents(t.view.webContents,'fechar documento do perfil'))]).then(async()=>{const ses=sessions.get(id);if(ses){ses.flushStorageData();await bounded(ses.cookies.flushStore(),'guardar cookies do perfil',10000);}}).finally(()=>{profileClosures.delete(id);browsers.delete(id);broadcast();});
+  const closing=Promise.all([...record.pendingContents,...record.tabs.map(t=>closeWebContents(t.view.webContents,'fechar documento do perfil'))]).then(async()=>{const ses=sessions.get(id);if(ses){ses.flushStorageData();await bounded(ses.cookies.flushStore(),'guardar cookies do perfil',10000);}}).finally(()=>{profileClosures.delete(id);browsers.delete(id);journal?.set(id,false);broadcast();});
   profileClosures.set(id,closing);closing.catch(report);
  });
- try{const urls=startupURLs(p);for(const url of urls)await addTab(record,url);p.lastOpened=new Date().toISOString();p.useCount=(p.useCount||0)+1;store.save();broadcast();}catch(e){if(!window.isDestroyed())window.close();throw e;}
+ try{const urls=startupURLs(options.restore?{...p,startupMode:'restore'}:p);
+ for(const url of urls)await addTab(record,url);
+ journal?.set(id,true);p.lastOpened=new Date().toISOString();p.useCount=(p.useCount||0)+1;store.save();broadcast();}catch(e){if(!window.isDestroyed())window.close();throw e;}
  return record;
 }
 async function openProfile(id,options={}){
@@ -356,7 +386,64 @@ function browserMenu(record){
   {label:uiText('Fechar janela'),click:()=>record.window.close()}
  ]).popup({window:record.window});
 }
+function checkForUpdates(){
+ if(updateInFlight)return updateInFlight;
+ updateInFlight=(async()=>{
+  const response=await net.fetch('https://api.github.com/repos/Fradiqueland/browserland/releases/latest',{
+   credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)
+  });
+  if(!response.ok)throw Error('GitHub HTTP '+response.status);
+  const release=await response.json();
+  const version=String(release.tag_name).replace(/^v/,'');
+  const name=process.platform==='darwin'?'Browserland-Mac-Universal.zip':'Browserland-Windows-Setup.zip';
+  if(!/^\d+\.\d+\.\d+$/.test(version)||release.draft||release.prerelease)throw Error('Invalid release');
+  availableUpdate=newerVersion(version,applicationVersion)&&release.assets.some(a=>a.name===name&&a.size>1000000)?version:null;
+  broadcast();return {version:availableUpdate};
+ })().finally(()=>{updateInFlight=null;});
+ return updateInFlight;
+}
+async function runMaintenance(){
+ const idle=modes[store.state.settings.performance].idleMinutes;
+ for(const [id,record] of browsers){
+  const busy=()=>store.state.downloads.some(d=>d.profileId===id&&downloads.has(d.id));
+  await regulateTabs(record,idle,busy).catch(report);
+ }
+}
 const actions={
+ performance:async({mode})=>{
+  if(typeof mode!=='string'||!Object.hasOwn(modes,mode))throw Error('Invalid performance mode');
+  store.state.settings.performance=mode;store.save();broadcast();await runMaintenance();
+ },
+ reorder:({from,to})=>{
+  const previous=store.state.profiles.slice();
+  if(!reorder(store.state.profiles,from,to))return {moved:false};
+  try{store.save();}catch(e){store.state.profiles=previous;throw e;}
+  broadcast();return {moved:true};
+ },
+ recover:async({id})=>{
+  if(!journal?.pending.has(id))return;
+  if(nativeBrowsers.isStandard(id))throw Error(CLOSE_STANDARD);
+  if(!nativeBrowsers.has(id)&&!browsers.has(id))await openProfile(id,{restore:true});
+  journal.set(id,true);broadcast();
+ },
+ dismissRecovery:({id})=>{if(journal?.pending.has(id))journal.set(id,false);broadcast();},
+ backups:async()=>{const error=await shell.openPath(maintainWorkspace(store));if(error)throw Error(error);},
+ diagnostics:async()=>{
+  const roots=[];
+  for(const [id,r] of nativeBrowsers.records)roots.push({id,pids:[r.child.pid]});
+  for(const [id,r] of browsers){
+   const views=[r.window.webContents,...r.tabs.map(t=>t.view.webContents)];
+   roots.push({id,pids:views.filter(wc=>!wc.isDestroyed()).map(wc=>wc.getOSProcessId()).filter(pid=>pid>0)});
+  }
+  const memory=await profileMemory(roots).catch(()=>roots.map(({id})=>({id,mb:null})));
+  return {memory,engines:nativeBrowsers.available(),downloads:downloads.size};
+ },
+ checkUpdates:checkForUpdates,
+ updateRuntime:async()=>{
+  if(!availableUpdate)return;
+  const name=process.platform==='darwin'?'Browserland-Mac-Universal.zip':'Browserland-Windows-Setup.zip';
+  await shell.openExternal('https://github.com/Fradiqueland/browserland/releases/latest/download/'+name);
+ },
  appearance:d=>{if(!['modern','classic'].includes(d.appearance))throw Error('Estilo de interface invalido.');store.state.settings.appearance=d.appearance;store.save();broadcast();return state();},
  authorWebsite:async()=>{await shell.openExternal('https://AntonioFradique.net');return {opened:true};},
  pdfTutorial:async()=>{await shell.openExternal('https://antoniofradique.net/browserland-pdf-tutorial');return {opened:true};},
@@ -517,7 +604,18 @@ app.on('will-quit',()=>trace('Evento will-quit'));app.on('quit',(_event,code)=>t
 app.whenReady().then(async()=>{
  const startup=await startupProgress({root,isTest});startup.update(45,'Loading saved settings');
  if(process.platform==='darwin')app.dock?.setIcon(join(root,'ui','assets','app-icon.png'));
- store=new Store(dataRoot);for(const d of store.state.downloads||[])if(['progressing','paused'].includes(d.state))d.state='interrupted';nativeTheme.themeSource=store.state.settings.theme;
+ store=new Store(dataRoot);
+ if(!isTest){
+  try{journal=recoveryJournal(dataRoot,new Set(store.state.profiles.map(p=>p.id)));}catch(e){report(e);}
+  const backup=()=>{try{maintainWorkspace(store);}catch(e){report(e);}};
+  backup();setInterval(backup,3600000).unref();
+  setInterval(()=>runMaintenance().catch(report),60000).unref();
+  if(!process.argv.includes('--ui-suite')){
+   const check=()=>checkForUpdates().catch(()=>{});
+   setTimeout(check,15000).unref();setInterval(check,86400000).unref();
+  }
+ }
+ for(const d of store.state.downloads||[])if(['progressing','paused'].includes(d.state))d.state='interrupted';nativeTheme.themeSource=store.state.settings.theme;
  Menu.setApplicationMenu(process.platform==='darwin'?Menu.buildFromTemplate([{label:'Browserland',submenu:[{role:'about',label:'About Browserland'},{type:'separator'},{role:'hide',label:'Hide Browserland'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{label:'Quit Browserland',accelerator:'Command+Q',click:()=>manager?.close()}]},{role:'editMenu'},{role:'windowMenu'}]):null);startup.update(80,'Opening your workspace');manager=createShell('index.html',{show:false,title:'Browserland'});
  manager.on('close',event=>{
   if(closingManager)return;event.preventDefault();

@@ -67,6 +67,8 @@ test('Paginacao e filtros respeitam fixacao, pesquisa e datas',async()=>{
  assert.equal(profilePage(profiles,{pageSize:10,page:2}).items.length,10);assert.equal(profilePage(profiles).items[0].id,profiles[0].id);
  const page=profilePage(profiles,{group:'Trabalho',status:'running',page:99});assert.equal(page.page,1);assert.ok(page.items.every(p=>p.group==='Trabalho'&&p.running));
  assert.equal(profilePage(profiles,{query:'perfil 29'}).total,1);
+ assert.equal(profilePage(profiles,{query:'  perfil 29  '}).total,1);
+ assert.equal(profilePage([{id:'old',name:'Old profile'}],{query:'undefined'}).total,0);
  assert.equal(profilePage(profiles,{query:'nao existe',page:99}).page,1);
 });
 test('Restricoes de privacidade bloqueiam APIs selecionadas sem Node ou IPC',async()=>{

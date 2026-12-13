@@ -2,17 +2,21 @@
 // IPC fixture; this does not replace an unsandboxed-host Electron execution test.
 import {createServer} from 'node:http';
 import {spawn} from 'node:child_process';
-import {readFile,writeFile,mkdtemp,open} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,mkdir,open} from 'node:fs/promises';
 import {resolve,join,extname} from 'node:path';
 import assert from 'node:assert/strict';
 import {AUTHOR_SOCIAL_LINKS} from '../src/author-social.mjs';
 import {LANGUAGES} from '../src/languages.mjs';
+import {t} from '../ui/i18n.mjs';
 const root=resolve(import.meta.dirname,'..');
-const version=JSON.parse(await readFile(join(root,'package.json'),'utf8')).version;
+const {version,config}=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
+await mkdir(join(root,'reference'),{recursive:true});
+await mkdir(join(root,'.cache'),{recursive:true});
 const run=await mkdtemp(join(root,'.cache/social-render-'));
 const chrome=(process.env.BROWSERLAND_TEST_CHROMIUM||process.env.MULTIBROWSER_TEST_CHROMIUM)||join(root,'.runtime/chromium/chrome.exe');
-const state={schema:2,profiles:[],groups:['Personal','Work'],groupDetails:{},history:[],bookmarks:[],downloads:[],errors:[],settings:{theme:'dark',language:'en',appearance:'modern'},runtime:{version,electron:'44.9.3',chromium:'158',nativeEngines:[]}};
-const fixture=`const state=${JSON.stringify(state)},links=${JSON.stringify(AUTHOR_SOCIAL_LINKS)};let notify=()=>{};window.fixture={opened:[],set(settings){Object.assign(state.settings,settings);notify(structuredClone(state));}};window.desktop={subscribe(fn){notify=fn;return()=>{}},async request(action,data={}){if(action==='authorSocial'){const link=links.find(link=>link.id===data.id);if(!link)throw Error('Unknown social network.');window.fixture.opened.push({id:link.id,url:link.url});return {opened:true}}if(action==='state')return structuredClone(state);if(['language','appearance','theme'].includes(action)){Object.assign(state.settings,data);notify(structuredClone(state));return structuredClone(state)}throw Error('Unexpected fixture action: '+action)}};`;
+const profiles=['First profile','Second profile'].map((name,index)=>({id:String(index),name,engine:'chromium',extensions:[],groups:['Work']}));
+const state={schema:2,profiles,groups:['Personal','Work'],groupDetails:{},history:[],bookmarks:[],downloads:[],errors:[],settings:{theme:'dark',language:'en',appearance:'modern'},runtime:{version,electron:config.electronVersion,chromium:'test',nativeEngines:[{id:'chromium',name:'Chromium'}]}};
+const fixture=`const state=${JSON.stringify(state)},links=${JSON.stringify(AUTHOR_SOCIAL_LINKS)};let notify=()=>{};window.fixture={moved:null,notify:value=>notify(value),opened:[],set(settings){Object.assign(state.settings,settings);notify(structuredClone(state));}};window.desktop={subscribe(fn){notify=fn;return()=>{}},async request(action,data={}){if(action==='authorSocial'){const link=links.find(link=>link.id===data.id);if(!link)throw Error('Unknown social network.');window.fixture.opened.push({id:link.id,url:link.url});return {opened:true}}if(action==='state')return structuredClone(state);if(action==='reorder'){window.fixture.moved=data;return {moved:true}}if(action==='performance'){window.fixture.set({performance:data.mode});return}if(action==='diagnostics')return {memory:[{id:'0',mb:73}],engines:state.runtime.nativeEngines,downloads:1};if(action==='checkUpdates')return {version:null};if(['language','appearance','theme'].includes(action)){Object.assign(state.settings,data);notify(structuredClone(state));return structuredClone(state)}throw Error('Unexpected fixture action: '+action)}};`;
 const server=createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://127.0.0.1');
@@ -52,10 +56,47 @@ try{
  await evaluate("document.querySelector('[data-social=instagram]').focus()");
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
  await until(()=>evaluate('window.fixture.opened.length===10'),'activate social link with Enter');check('Keyboard Enter activates the focused social link');
+ await send('Emulation.setDeviceMetricsOverride',{width:1050,height:540,deviceScaleFactor:1,mobile:false});
+ await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
+ await evaluate("document.querySelectorAll('.menu-wrap button')[0].click(); document.querySelectorAll('.menu-wrap button')[1].click()");
+ assert.equal(await evaluate("document.querySelector('#profile-actions-popup')?.getAttribute('aria-label')"),'More actions · Second profile');
+ await evaluate("const popup=document.querySelector('#profile-actions-popup'); popup.scrollTop=popup.scrollHeight; new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
+ check('Long profile menu stays open and scrolls to its final action',await evaluate("document.querySelector('#profile-actions-popup')?.scrollTop>0"));
+ await evaluate("const last=document.querySelector('#profile-actions-popup').lastElementChild;last.focus({preventScroll:true});window.fixture.set({})");
+ check('Workspace updates preserve the menu, focus and scroll',await evaluate("document.querySelector('#profile-actions-popup')?.scrollTop>0&&document.activeElement===document.querySelector('#profile-actions-popup').lastElementChild"));
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ check('Escape dismisses profile actions and returns focus to the selected row',await evaluate("!document.querySelector('#profile-actions-popup')&&document.activeElement===document.querySelectorAll('.menu-wrap button')[1]"));
+ for(const page of ['groups','history','bookmarks','downloads','extensions','settings','profiles']){
+  await evaluate(`document.querySelector('[data-page="${page}"]').click()`);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.page:not(.hidden)')].map(p=>p.id)"),[page]);
+ }
+ check('All seven sidebar buttons open their respective panels');
+ await evaluate("const sort=document.querySelector('#sort');sort.value='manual';sort.dispatchEvent(new Event('input'));const handles=document.querySelectorAll('.profile-avatar');const transfer=new DataTransfer();handles[0].dispatchEvent(new DragEvent('dragstart',{dataTransfer:transfer}));handles[1].closest('tr').dispatchEvent(new DragEvent('drop',{dataTransfer:transfer}))");
+ assert.deepEqual(await evaluate('window.fixture.moved'),{from:'0',to:'1'});
+ check('Manual sorting dispatches the dragged and target profile IDs');
+ await evaluate("document.querySelector('[data-page=settings]').click();const mode=document.querySelector('#performance-mode');mode.value='eco';mode.dispatchEvent(new Event('change'));document.querySelector('#diagnose').click();document.querySelector('#check-updates').click()");
+ check('Performance, memory and release checks work from Settings',await evaluate("mode.value==='eco'&&document.querySelector('#diagnostics').textContent.includes('73 MB')&&document.querySelector('#update-result').textContent==='No new releases'"));
+ await evaluate("document.querySelector('#google-profile').click()");
+ check('Google setup uses normal browsing and a dedicated profile',await evaluate("document.querySelector('#profile-form').elements.launchMode.value==='plain'&&document.querySelector('#profile-form').elements.startupPages.value==='https://accounts.google.com/'"));
+ await evaluate("document.querySelector('#profile-dialog').close();document.querySelector('[data-page=downloads]').click();state.downloads=[{id:'demo',received:0,total:10485760,state:'progressing',profileId:'0',name:'demo'}];window.fixture.set({});const row=document.querySelector('#download-demo'),original=document.querySelector('#profile-rows tr');window.fixture.notify({type:'progress',id:'demo',received:1048576,total:10485760,state:'progressing'})");
+ check('Progress updates bytes in place without rebuilding profiles or controls',await evaluate("row===document.querySelector('#download-demo')&&original===document.querySelector('#profile-rows tr')&&row.textContent.includes('1.0 / 10.0 MB')"));
+ await evaluate("document.querySelector('[data-page=profiles]').click()");
+ await evaluate("document.querySelector('#new-profile').click()");
+ check('New profile opens with keyboard focus in the name field',await evaluate("document.querySelector('#profile-dialog').open&&document.activeElement===document.querySelector('#profile-form').elements.name"));
+ await evaluate("const form=document.querySelector('#profile-form');form.elements.startupMode.value='pages';form.elements.startupMode.dispatchEvent(new Event('change'));const input=document.querySelector('#startup-url');input.value='example.org';document.querySelector('#startup-add').click()");
+ assert.equal(await evaluate("document.querySelector('#profile-form').elements.startupPages.value"),'https://example.org/');
+ await evaluate("document.querySelector('#startup-page-list button').click();document.querySelector('#startup-url').value='example.net';document.querySelector('#startup-add').click()");
+ assert.equal(await evaluate("document.querySelector('#profile-form').elements.startupPages.value"),'https://example.net/');
+ await evaluate("document.querySelector('#startup-page-list button:last-child').click();document.querySelector('#profile-dialog .close-dialog').click()");
+ check('Startup pages can be added, edited and removed',await evaluate("!document.querySelector('#profile-dialog').open&&document.querySelector('#profile-form').elements.startupPages.value===''"));
+ await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ await evaluate("document.querySelector('[data-page=settings]').click()");
  for(const theme of ['dark','light'])for(const appearance of ['modern','classic'])for(const {id:language} of LANGUAGES){
   await evaluate(`window.fixture.set(${JSON.stringify({theme,appearance,language})})`);
   assert.ok(await evaluate("[...document.querySelectorAll('#author-socials a')].every(a=>a.getBoundingClientRect().width===44&&a.getBoundingClientRect().height===44&&a.getAttribute('aria-label')===a.title)"));
   assert.equal(await evaluate('document.documentElement.lang'),language);
+  assert.equal(await evaluate("document.querySelector('#breadcrumb').textContent"),t('Definições',language).toLocaleUpperCase(language));
+  assert.equal(await evaluate("document.querySelector('#pdf-tutorial span').textContent"),t('Download do Tutorial em PDF',language));
   assert.ok(await evaluate("document.querySelector('#author-socials').getBoundingClientRect().width<=document.querySelector('aside').clientWidth"));
   if((language==='en'&&theme==='light'&&appearance==='modern')||(language==='ar'&&theme==='dark'&&appearance==='classic')){
    await evaluate("document.querySelector('#author-socials').scrollIntoView({block:'end'})");await wait(100);

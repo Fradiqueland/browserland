@@ -2,9 +2,11 @@ import {profileGroups} from './groups.mjs';
 export const normalizeSearch=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export function profilePage(profiles,{query='',group='',status='',sort='new',page=1,pageSize=10}={}){
  const normalize=normalizeSearch;
- const q=normalize(query),value=(p,key)=>String(key==='group'?profileGroups(p).join(', '):p[key]??'');
- const filtered=profiles.filter(p=>normalize(p.name+' '+profileGroups(p).join(' ')+' '+p.notes).includes(q)&&(!group||profileGroups(p).includes(group))&&(!status||(status==='busy'?p.busy:status==='running'?p.running:!p.running&&!p.busy)));
+ const q=normalize(query).trim(),value=(p,key)=>String(key==='group'?profileGroups(p).join(', '):p[key]??'');
+ const filtered=profiles.filter(p=>normalize([p.name,...profileGroups(p),p.notes].filter(Boolean).join(' ')).includes(q)&&(!group||profileGroups(p).includes(group))&&(!status||(status==='busy'?p.busy:status==='running'?p.running:!p.running&&!p.busy)));
+ const order=sort==='manual'?new Map(profiles.map((p,index)=>[p.id,index])):null;
  const comparisons={
+  manual:(a,b)=>order.get(a.id)-order.get(b.id),
   name:(a,b)=>value(a,'name').localeCompare(value(b,'name'),'pt-PT'),
   'name-desc':(a,b)=>value(b,'name').localeCompare(value(a,'name'),'pt-PT'),
   new:(a,b)=>value(b,'createdAt').localeCompare(value(a,'createdAt')),

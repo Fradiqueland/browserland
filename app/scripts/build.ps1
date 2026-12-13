@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference='Stop'
+$ErrorActionPreference='Stop'
 $appRoot=Split-Path -Parent $PSScriptRoot
 $runtime=& (Join-Path $PSScriptRoot 'runtime.ps1')
 $version=(Get-Content (Join-Path $appRoot 'package.json') -Raw | ConvertFrom-Json).version
@@ -26,7 +26,11 @@ if($LASTEXITCODE -ne 0){throw 'Nao foi possivel aplicar o icone ao executavel Wi
 
 $portableRoot=Join-Path $output '.runtime'
 New-Item -ItemType Directory -Path $portableRoot -Force | Out-Null
-Copy-Item -LiteralPath $chromium -Destination $portableRoot -Recurse
+$bundledChromium=Join-Path $portableRoot 'chromium'
+New-Item -ItemType Directory -Path $bundledChromium | Out-Null
+Get-ChildItem -LiteralPath $chromium -Force | Where-Object { $_.Name -notin @('interactive_ui_tests.exe','debug.log') } | ForEach-Object {
+ Copy-Item -LiteralPath $_.FullName -Destination $bundledChromium -Recurse
+}
 $package=Join-Path $output 'resources\app'
 New-Item -ItemType Directory -Path $package -Force | Out-Null
 foreach ($name in @('src','ui','package.json')) { Copy-Item -LiteralPath (Join-Path $appRoot $name) -Destination $package -Recurse }

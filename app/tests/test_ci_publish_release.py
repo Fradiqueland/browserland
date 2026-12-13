@@ -1,3 +1,5 @@
+import zipfile
+import io
 import hashlib
 import importlib.util
 import json
@@ -18,6 +20,8 @@ class PublishReleaseTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         (self.root / 'package.json').write_text('{"version":"0.22.1"}')
+        (self.root / 'docs').mkdir()
+        (self.root / 'docs/Browserland-Manual-Multilingue-0.22.0.pdf').write_bytes(b'%PDF-1.7')
         self.source = self.root / 'artifacts'
         self.source.mkdir()
         self.windows = self.source / 'browserland-windows-verification'
@@ -31,6 +35,11 @@ class PublishReleaseTests(unittest.TestCase):
                  ('Mac-Universal.pkg', self.mac, 'mac-installer', 'sha256')]
         for index, (suffix, folder, proof, key) in enumerate(pairs):
             data = bytes([index + 1]) * 1_000_001
+            if suffix == 'Mac-Portable.zip':
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, 'w') as archive:
+                    archive.writestr('Browserland.app/test', data)
+                data = buf.getvalue()
             (self.source / ('Browserland-0.22.1-' + suffix)).write_bytes(data)
             (folder / (proof + '-0.22.1.json')).write_text(json.dumps({'ok': True, key: hashlib.sha256(data).hexdigest()}))
         for folder, name in [(self.windows, 'electron-payload'), (self.windows, 'ci-windows-verification'), (self.mac, 'mac-ci')]:
@@ -70,7 +79,11 @@ class PublishReleaseTests(unittest.TestCase):
         writes = [args[1] for args in self.calls if args[0] == 'release' and args[1] in ('create', 'edit')]
         self.assertEqual(writes, ['create', 'edit'])
         self.assertIn('--draft', next(args for args in self.calls if args[:2] == ('release', 'create')))
-        self.assertEqual(len(self.assets), 7)
+        self.assertEqual(len(self.assets), 13)
+        for label in ('Windows-Setup', 'Windows-Portable', 'Mac-Universal', 'Mac-DMG', 'Mac-Portable', 'Tutorial'):
+            with zipfile.ZipFile(self.source / 'publication' / f'Browserland-{label}.zip') as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertEqual(len(archive.namelist()), 1)
 
     def test_unverified_mac_installer_cannot_be_published(self):
         path = self.mac / 'mac-installer-0.22.1.json'

@@ -1,5 +1,4 @@
 """Use the same archive names for every Browserland release."""
-from pathlib import Path
 import shutil
 import zipfile
 
@@ -24,12 +23,3 @@ def downloads(packages, tutorial, output):
     with zipfile.ZipFile(target, 'x', zipfile.ZIP_DEFLATED) as archive:
         archive.write(tutorial, 'Browserland-Tutorial.pdf')
     return [*targets, target]
-
-
-if __name__ == '__main__':
-    # Backfill an already verified release without modifying its original files.
-    root = Path(__file__).resolve().parents[1]
-    source = Path('original')
-    suffixes = ('Windows-Setup.exe', 'Windows-Portable.exe', 'mac.dmg', 'Mac-Portable.zip', 'Mac-Universal.pkg')
-    downloads([source / ('Browserland-0.22.3-' + suffix) for suffix in suffixes],
-              root / 'docs/Browserland-Manual-Multilingue-0.22.0.pdf', Path('downloads'))

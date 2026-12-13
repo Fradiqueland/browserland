@@ -24,7 +24,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      electron: ${{ steps.version.outputs.electron }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: version
+        run: python3 app/scripts/ci-electron.py resolve
   windows:
+    needs: runtime
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -40,6 +52,10 @@ jobs:
           package-manager-cache: false
       - name: Install build dependency
         run: python -m pip install Pillow==13.0.0
+      - name: Apply the shared Electron version
+        env:
+          BROWSERLAND_BUILD_ELECTRON: ${{ needs.runtime.outputs.electron }}
+        run: python app/scripts/ci-electron.py apply
       - name: Verify release publication guards
         run: python -m unittest discover -s app/tests -p test_ci_publish_release.py -v
       - name: Run application tests
@@ -68,6 +84,7 @@ jobs:
           retention-days: 14
 
   macos:
+    needs: runtime
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -83,6 +100,10 @@ jobs:
           package-manager-cache: false
       - name: Install build dependency
         run: python -m pip install Pillow==13.0.0
+      - name: Apply the shared Electron version
+        env:
+          BROWSERLAND_BUILD_ELECTRON: ${{ needs.runtime.outputs.electron }}
+        run: python app/scripts/ci-electron.py apply
       - name: Build and verify Intel and Apple Silicon packages
         shell: pwsh
         run: ./app/scripts/ci-build-macos.ps1
@@ -115,7 +136,7 @@ jobs:
           retention-days: 1
 
   macos-installer:
-    needs: [macos]
+    needs: [macos, runtime]
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -133,6 +154,10 @@ jobs:
         with:
           name: browserland-macos-verification
           path: pkg-input/verification
+      - name: Apply the shared Electron version
+        env:
+          BROWSERLAND_BUILD_ELECTRON: ${{ needs.runtime.outputs.electron }}
+        run: python app/scripts/ci-electron.py apply
       - name: Build, install and verify the universal Mac PKG
         env:
           BROWSERLAND_CI_ROOT: ${{ github.workspace }}
@@ -163,7 +188,7 @@ jobs:
   release:
     needs: [windows, macos, macos-installer]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: write
       actions: read

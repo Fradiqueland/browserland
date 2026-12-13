@@ -1,0 +1,22 @@
+// pt, en, es, fr, it, hi, ar, zh, bn, ru, id
+export const PERFORMANCE_TEXT=[
+ ['Desempenho','Performance','Rendimiento','Performances','Prestazioni','प्रदर्शन','الأداء','性能','কর্মক্ষমতা','Производительность','Kinerja'],
+ ['Económico','Economy','Ahorro','Économie','Risparmio','बचत','اقتصادي','节能','সাশ্রয়ী','Экономия','Hemat'],
+ ['Equilibrado','Balanced','Equilibrado','Équilibré','Bilanciato','संतुलित','متوازن','均衡','ভারসাম্যপূর্ণ','Сбалансированный','Seimbang'],
+ ['Desempenho máximo','Maximum performance','Máximo rendimiento','Performances maximales','Massime prestazioni','अधिकतम प्रदर्शन','أقصى أداء','最高性能','সর্বোচ্চ কর্মক্ষমতা','Максимальная производительность','Kinerja maksimum'],
+ ['Suspender separadores integrados inativos','Suspend idle embedded tabs','Suspender pestañas integradas inactivas','Suspendre les onglets intégrés inactifs','Sospendi schede integrate inattive','निष्क्रिय अंतर्निहित टैब रोकें','تعليق علامات التبويب المدمجة الخاملة','暂停闲置的内置标签页','নিষ্ক্রিয় অন্তর্নির্মিত ট্যাব স্থগিত করুন','Приостанавливать неактивные встроенные вкладки','Tangguhkan tab bawaan yang tidak aktif'],
+ ['Ordem manual','Manual order','Orden manual','Ordre manuel','Ordine manuale','मैन्युअल क्रम','ترتيب يدوي','手动排序','ম্যানুয়াল ক্রম','Ручной порядок','Urutan manual'],
+ ['Arrastar para ordenar','Drag to reorder','Arrastrar para ordenar','Glisser pour réorganiser','Trascina per riordinare','क्रम बदलने के लिए खींचें','اسحب لإعادة الترتيب','拖动排序','সাজাতে টানুন','Перетащите для сортировки','Seret untuk mengurutkan'],
+ ['Monitor de memória','Memory monitor','Monitor de memoria','Moniteur de mémoire','Monitor memoria','मेमोरी मॉनिटर','مراقب الذاكرة','内存监视器','মেমরি মনিটর','Монитор памяти','Monitor memori'],
+ ['Memória aproximada por perfil aberto','Estimated memory per open profile','Memoria estimada por perfil abierto','Mémoire estimée par profil ouvert','Memoria stimata per profilo aperto','प्रति खुले प्रोफ़ाइल अनुमानित मेमोरी','الذاكرة المقدرة لكل ملف مفتوح','每个已打开配置的估算内存','খোলা প্রোফাইলপ্রতি আনুমানিক মেমরি','Примерная память открытых профилей','Perkiraan memori tiap profil terbuka'],
+ ['Executar diagnóstico','Run diagnostics','Ejecutar diagnóstico','Lancer le diagnostic','Esegui diagnostica','निदान चलाएँ','تشغيل التشخيص','运行诊断','ডায়াগনস্টিক চালান','Запустить диагностику','Jalankan diagnostik'],
+ ['Cópias de segurança diárias','Daily backups','Copias diarias','Sauvegardes quotidiennes','Backup giornalieri','दैनिक बैकअप','نسخ احتياطية يومية','每日备份','দৈনিক ব্যাকআপ','Ежедневные резервные копии','Cadangan harian'],
+ ['Abrir cópias das configurações','Open configuration backups','Abrir copias de configuración','Ouvrir les sauvegardes des paramètres','Apri backup delle configurazioni','कॉन्फ़िगरेशन बैकअप खोलें','فتح نسخ الإعدادات','打开配置备份','সেটিংসের ব্যাকআপ খুলুন','Открыть копии настроек','Buka cadangan konfigurasi'],
+ ['Recuperar sessão','Recover session','Recuperar sesión','Récupérer la session','Recupera sessione','सत्र पुनर्प्राप्त करें','استعادة الجلسة','恢复会话','সেশন পুনরুদ্ধার করুন','Восстановить сеанс','Pulihkan sesi'],
+ ['Ignorar','Dismiss','Descartar','Ignorer','Ignora','छोड़ें','تجاهل','忽略','এড়িয়ে যান','Пропустить','Abaikan'],
+ ['Procurar atualizações','Check for updates','Buscar actualizaciones','Rechercher des mises à jour','Cerca aggiornamenti','अपडेट देखें','البحث عن تحديثات','检查更新','আপডেট দেখুন','Проверить обновления','Periksa pembaruan'],
+ ['Descarregar atualização','Download update','Descargar actualización','Télécharger la mise à jour','Scarica aggiornamento','अपडेट डाउनलोड करें','تنزيل التحديث','下载更新','আপডেট ডাউনলোড করুন','Скачать обновление','Unduh pembaruan'],
+ ['Sem novas versões','No new releases','Sin nuevas versiones','Aucune nouvelle version','Nessuna nuova versione','नया संस्करण उपलब्ध नहीं','لا إصدارات جديدة','暂无新版本','নতুন সংস্করণ নেই','Новых версий нет','Tidak ada versi baru'],
+ ['Criar perfil para o Google','Create a profile for Google','Crear perfil para Google','Créer un profil pour Google','Crea profilo per Google','Google के लिए प्रोफ़ाइल बनाएँ','إنشاء ملف شخصي لجوجل','创建 Google 配置','Google এর জন্য প্রোফাইল তৈরি করুন','Создать профиль для Google','Buat profil untuk Google'],
+ ['Nenhum perfil aberto','No open profiles','No hay perfiles abiertos','Aucun profil ouvert','Nessun profilo aperto','कोई प्रोफ़ाइल खुली नहीं है','لا توجد ملفات مفتوحة','没有已打开的配置','কোনো প্রোফাইল খোলা নেই','Нет открытых профилей','Tidak ada profil terbuka']
+];

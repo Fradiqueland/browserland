@@ -1,8 +1,10 @@
 import {LANGUAGES,DEFAULT_LANGUAGE,validLanguage,normalizeLanguage,languageDirection} from '../src/languages.mjs';
 import {EXTRA_TRANSLATIONS} from './locales.mjs';
+import {PERFORMANCE_TEXT} from './performance-text.mjs';
 import {STANDARD_MODE_TEXT} from './standard-mode-text.mjs';
 export {LANGUAGES,DEFAULT_LANGUAGE,validLanguage,normalizeLanguage,languageDirection};
 export const MESSAGES=[
+...PERFORMANCE_TEXT.map(row=>row.slice(0,5)),
 ...STANDARD_MODE_TEXT.map(row=>row.slice(0,5)),
 ["Download do Tutorial em PDF","Download PDF Tutorial","Descargar tutorial en PDF","Télécharger le tutoriel PDF","Scarica il tutorial PDF"],
 ["Redes sociais","Social media","Redes sociales","Réseaux sociaux","Social media"],
@@ -2829,8 +2831,12 @@ export function localizeDocument(document){
  for(const element of document.querySelectorAll('[title],[placeholder],[aria-label]')){
   for(const attribute of ['title','placeholder','aria-label'])if(element.hasAttribute(attribute))attributes.push({element,attribute,source:element.getAttribute(attribute)});
  }
+ let appliedLanguage;
  return selected=>{
-  setLanguage(selected);if(table.has(pageTitle.trim().toLocaleLowerCase('pt-PT')))document.title=t(pageTitle);document.documentElement.lang=language;document.documentElement.dir=languageDirection(language);
+  setLanguage(selected);
+  if(appliedLanguage===language)return;
+  appliedLanguage=language;
+  if(table.has(pageTitle.trim().toLocaleLowerCase('pt-PT')))document.title=t(pageTitle);document.documentElement.lang=language;document.documentElement.dir=languageDirection(language);
   for(const item of text)if(item.node.isConnected){const match=item.source.match(/^(\s*)([\s\S]*?)(\s*)$/);item.node.nodeValue=match[1]+t(match[2])+match[3];}
   for(const item of attributes)if(item.element.isConnected)item.element.setAttribute(item.attribute,t(item.source));
  };

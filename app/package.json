@@ -1,14 +1,17 @@
 {
   "name": "browserland",
   "productName": "Browserland",
-  "version": "0.22.3",
+  "version": "0.23.0",
+  "config": {
+    "electronVersion": "44.12.2"
+  },
   "private": true,
   "description": "Gestor local com motores Chromium completos e perfis isolados",
   "type": "module",
   "main": "src/main.mjs",
   "scripts": {
     "start": "powershell -NoProfile -File scripts/start.ps1",
-    "test": "node --test tests/core.test.mjs tests/branding.test.mjs tests/groups.test.mjs tests/localization.test.mjs tests/portable-extensions.test.mjs tests/platform.test.mjs tests/profile-import.test.mjs tests/profile-tasks.test.mjs tests/native-path.test.mjs tests/author-social.test.mjs tests/standard-browser.test.mjs tests/plain-browser.test.mjs tests/document-ready.test.mjs",
+    "test": "node --test tests/core.test.mjs tests/branding.test.mjs tests/groups.test.mjs tests/localization.test.mjs tests/portable-extensions.test.mjs tests/platform.test.mjs tests/profile-import.test.mjs tests/profile-tasks.test.mjs tests/native-path.test.mjs tests/author-social.test.mjs tests/standard-browser.test.mjs tests/plain-browser.test.mjs tests/document-ready.test.mjs tests/performance.test.mjs",
     "build": "powershell -NoProfile -File scripts/build.ps1"
   },
   "engines": {

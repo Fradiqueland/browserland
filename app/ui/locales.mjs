@@ -1,6 +1,8 @@
 // Hindi, Arabic, Simplified Chinese, Bengali, Russian, Indonesian.
+import {PERFORMANCE_TEXT} from './performance-text.mjs';
 import {STANDARD_MODE_TEXT} from './standard-mode-text.mjs';
 export const EXTRA_TRANSLATIONS={
+...Object.fromEntries(PERFORMANCE_TEXT.map(row=>[row[1],row.slice(5)])),
 ...Object.fromEntries(STANDARD_MODE_TEXT.map(row=>[row[1],row.slice(5)])),
 "Download PDF Tutorial":["PDF ट्यूटोरियल डाउनलोड करें","تنزيل الدليل التعليمي بصيغة PDF","下载 PDF 教程","PDF টিউটোরিয়াল ডাউনলোড করুন","Скачать руководство в PDF","Unduh Tutorial PDF"],
 "Social media":["सोशल मीडिया","وسائل التواصل الاجتماعي","社交媒体","সামাজিক মাধ্যম","Социальные сети","Media sosial"],

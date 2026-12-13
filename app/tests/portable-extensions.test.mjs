@@ -19,10 +19,21 @@ test('Invalid manifests and paths do not create or delete external packages',()=
  assert.throws(()=>extensionPath(f.data,f.id,{directory:'../source'}),/identifier/);assert.throws(()=>removePortableExtension(f.data,'../source',{directory:randomUUID()}),/identifier/);
  removePortableExtension(f.data,f.id,{path:f.source});assert.ok(existsSync(f.source));
 });
-test('Junctions in extension sources and managed storage are refused',()=>{
- const f=fixture(),external=join(f.root,'external');mkdirSync(external);writeFileSync(join(external,'keep.txt'),'preserve');symlinkSync(external,join(f.source,'linked'),'junction');
- assert.throws(()=>installPortableExtension(f.data,f.id,f.source),/links/);
- mkdirSync(join(f.data,'extensions'));symlinkSync(external,join(f.data,'extensions',f.id),'junction');assert.throws(()=>removePortableExtension(f.data,f.id,{directory:randomUUID()}),/External/);assert.equal(readFileSync(join(external,'keep.txt'),'utf8'),'preserve');
+test('Real directory links in extension sources and managed storage are refused',()=>{
+ let exercised=0;
+ for(const type of process.platform==='win32'?['junction','dir']:['dir']){
+  const f=fixture(),external=join(f.root,'external');mkdirSync(external);writeFileSync(join(external,'keep.txt'),'preserve');
+  try{symlinkSync(external,join(f.source,'linked'),type);}catch(error){
+   if(error.code==='EPERM'||error.code==='EACCES')continue;
+   throw error;
+  }
+  assert.throws(()=>installPortableExtension(f.data,f.id,f.source),/links/);
+  mkdirSync(join(f.data,'extensions'));symlinkSync(external,join(f.data,'extensions',f.id),type);
+  assert.throws(()=>removePortableExtension(f.data,f.id,{directory:randomUUID()}),/External/);
+  assert.equal(readFileSync(join(external,'keep.txt'),'utf8'),'preserve');
+  exercised++;
+ }
+ assert.ok(exercised,'The test requires at least one real filesystem directory link');
 });
 
 // A clean source checkout does not contain generated test output folders.

@@ -4,8 +4,8 @@ import {join,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 const root=resolve(import.meta.dirname,'..'),cache=join(root,'.runtime','downloads');
-const electronVersion='44.9.3';
-const targets={x64:{platform:'Mac',revision:'1726619'},arm64:{platform:'Mac_Arm',revision:'1726621'}};
+const {config:{electronVersion}}=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
+const targets={x64:{platform:'Mac',revision:'1771189'},arm64:{platform:'Mac_Arm',revision:'1771188'}};
 async function checksum(file,algorithm='sha256'){const h=createHash(algorithm);for await(const chunk of createReadStream(file))h.update(chunk);return h.digest(algorithm==='md5'?'base64':'hex');}
 async function download(url,name,{sha256,md5}={}){
  const destination=join(cache,name);
@@ -29,6 +29,13 @@ const base='https://github.com/electron/electron/releases/download/v'+electronVe
 const sumsResponse=await fetch(base+'/SHASUMS256.txt',{signal:AbortSignal.timeout(30000)});if(!sumsResponse.ok)throw Error('Official Electron checksums unavailable');
 const sums=await sumsResponse.text();
 for(const [arch,target] of Object.entries(targets)){
+ if(process.env.GITHUB_ACTIONS==='true'){
+  const latest=await fetch('https://commondatastorage.googleapis.com/chromium-browser-snapshots/'+target.platform+'/LAST_CHANGE',{signal:AbortSignal.timeout(30000)});
+  if(!latest.ok)throw Error('Chromium revision unavailable');
+  const revision=(await latest.text()).trim();
+  if(!/^\d{6,10}$/.test(revision)||Number(revision)<Number(target.revision))throw Error('Invalid Chromium revision');
+  target.revision=revision;
+ }
  const electronName='electron-v'+electronVersion+'-darwin-'+arch+'.zip';
  const checksumLine=sums.split(/\r?\n/).find(line=>line.trim().endsWith(' '+electronName)||line.trim().endsWith('*'+electronName));
  const expected=checksumLine?.split(/\s+/)[0];if(!/^[a-f0-9]{64}$/.test(expected||''))throw Error('Invalid Electron checksum');

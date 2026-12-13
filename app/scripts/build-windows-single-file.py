@@ -113,17 +113,21 @@ def prepare_portable():
     manifest = chrome / 'browserland-runtime.json'
     if not manifest.is_file():
         manifest = chrome / 'multi-browser-runtime.json'  # Existing verified runtime.
-    info = json.loads(manifest.read_text())
+    info = json.loads(manifest.read_text(encoding='utf-8-sig'))
     if sha(chrome/'chrome.exe').lower() != info['executableSha256'].lower():
         raise ValueError('Bundled Chromium does not match its preparation manifest')
     if not (electron/'electron.exe').is_file():
         raise FileNotFoundError('Prepare the existing Electron runtime first')
+    expected_electron = json.loads((ROOT/'package.json').read_text())['config']['electronVersion']
+    if (electron/'version').read_text().strip().lstrip('v') != expected_electron:
+        raise ValueError('Bundled Electron does not match the configured version')
     if PORTABLE.exists():
         # Existing deliveries and user data are never overwritten.
         raise FileExistsError(f'Portable output already exists; preserve it before rebuilding: {PORTABLE}')
     shutil.copytree(electron, PORTABLE)
     (PORTABLE/'electron.exe').rename(PORTABLE/'Browserland.exe')
-    shutil.copytree(chrome, PORTABLE/'.runtime'/'chromium')
+    shutil.copytree(chrome, PORTABLE/'.runtime'/'chromium',
+                    ignore=shutil.ignore_patterns('interactive_ui_tests.exe', 'debug.log'))
     target = PORTABLE/'resources'/'app'
     target.mkdir()
     for name in ('src','ui'):

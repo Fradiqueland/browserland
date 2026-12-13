@@ -3,9 +3,10 @@ $ErrorActionPreference='Stop'
 $appRoot=Split-Path -Parent $PSScriptRoot
 $runtime=Join-Path $appRoot '.runtime\electron'
 $electron=Join-Path $runtime 'electron.exe'
+$version=(Get-Content -Raw -LiteralPath (Join-Path $appRoot 'package.json') | ConvertFrom-Json).config.electronVersion
+if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid Electron version in package.json.'}
 if (-not (Test-Path -LiteralPath $electron)) {
  if(Test-Path -LiteralPath $runtime){throw 'A pasta Electron existente esta incompleta e foi preservada.'}
- $version='44.9.3'
  $archiveName="electron-v$version-win32-x64.zip"
  $cache=Join-Path $env:LOCALAPPDATA 'electron\Cache'
  $cached=Get-ChildItem -LiteralPath $cache -Filter $archiveName -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -29,6 +30,10 @@ if (-not (Test-Path -LiteralPath $electron)) {
  $allowed=[IO.Path]::GetFullPath((Join-Path $appRoot '.runtime'))+[IO.Path]::DirectorySeparatorChar
  foreach($target in @($stage,$runtime)){if(-not([IO.Path]::GetFullPath($target).StartsWith($allowed,[StringComparison]::OrdinalIgnoreCase))){throw 'Destino Electron fora da pasta de motores.'}}
  Move-Item -LiteralPath $stage -Destination $runtime
+}
+$versionFile=Join-Path $runtime 'version'
+if(-not(Test-Path -LiteralPath $versionFile -PathType Leaf) -or (Get-Content -LiteralPath $versionFile -Raw).Trim().TrimStart('v') -ne $version){
+ throw "Expected Electron $version. Preserve the existing .runtime/electron directory and prepare the pinned runtime before building."
 }
 Write-Output $electron
 

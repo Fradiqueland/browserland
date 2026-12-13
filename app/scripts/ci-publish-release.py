@@ -9,6 +9,8 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from release_downloads import downloads
 
 
 def gh(*args):
@@ -90,6 +92,10 @@ def publish(source):
         raise ValueError('Existing tag preserved: ' + tag)
     out = source / 'publication'
     out.mkdir(exist_ok=False)
+    stable = downloads(packages, ROOT / 'docs/Browserland-Manual-Multilingue-0.22.0.pdf', out)
+    for path in stable:
+        hashes[path.name] = digest(path)
+    packages.extend(stable)
     checksums = out / 'SHA256SUMS.txt'
     checksums.write_text(''.join(f'{hashes[p.name]}  {p.name}\n' for p in packages))
     verification = out / f'Browserland-{version}-Verification.zip'
@@ -98,8 +104,11 @@ def publish(source):
             archive.write(path, path.parent.name + '/' + path.name)
     notes = out / 'release-notes.md'
     notes.write_text(
-        f'Browserland {version} adds Download PDF Tutorial to the sidebar in all eleven interface languages.\n'
-        'Tutorial: https://antoniofradique.net/browserland-pdf-tutorial\n\n'
+        f'## Browserland {version}\n\n'
+        'Choose a performance mode, reorder profiles, restore interrupted sessions and monitor memory in Settings. '
+        'Daily configuration backups and smaller progress updates are included.\n\n'
+        'Download a ZIP below and extract it before opening the installer. '
+        'The multilingual PDF is included in Browserland-Tutorial.zip.\n\n'
         'Windows: use Windows-Setup.exe for installation and Desktop/Start menu shortcuts, '
         'or Windows-Portable.exe for portable use. Setup uses a versioned icon for Desktop, Start menu and installed-app entries, '
         'and refreshes existing Browserland taskbar shortcuts. Existing profile data is preserved.\n\n'
@@ -125,7 +134,7 @@ def publish(source):
     actual = {item['name']: item['size'] for item in release['assets']}
     if actual != expected or release['isDraft'] is not True:
         raise ValueError('Draft assets are incomplete; draft left unpublished')
-    gh('release', 'edit', tag, '--repo', repository, '--draft=false')
+    gh('release', 'edit', tag, '--repo', repository, '--draft=false', '--latest')
     print('RELEASE_PUBLISHED ' + gh('release', 'view', tag, '--repo', repository, '--json', 'url', '--jq', '.url').strip())
 
 

@@ -36,6 +36,7 @@ def main():
  if digest(setup)!=proof['sha256']:raise ValueError('Installer checksum mismatch')
  work=ROOT/'.cache/electron-installer'
  expected=json.loads((work/f'payload-{VERSION}.json').read_text())
+ (ROOT/'test-results').mkdir(exist_ok=True)
  destination=Path(tempfile.mkdtemp(prefix='download-installer-',dir=ROOT/'test-results'))
  with (destination/'extract.log').open('wb') as log:
   subprocess.run([str(work/'full-sevenzip/7z.exe'),'x','-y','-o'+str(destination/'payload'),str(setup)],stdout=log,stderr=log,check=True,timeout=180)
