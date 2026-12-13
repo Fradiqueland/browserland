@@ -21,6 +21,8 @@ Choose one ZIP and extract it before opening the installer. Each link follows th
 
 Electron and Chromium come bundled. The Mac packages are unsigned and have not been notarized. [All versions, checksums and verification reports](https://github.com/Fradiqueland/browserland/releases)
 
+![Browserland profile manager showing seven example profiles in three groups](app/docs/browserland-profiles.png)
+
 ## Your first profile
 
 1. Choose **Create profile** and give it a name you will recognize.
