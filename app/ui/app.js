@@ -291,6 +291,11 @@ function renderSections(){
  }
 }
 function render(value){
+ if(value?.type==='update'){
+  workspace.update=value.status;
+  renderUpdate();
+  return;
+ }
  if(value?.type==='progress'){
   const item=workspace.downloads?.find(d=>d.id===value.id);
   if(!item||!['progressing','paused','interrupted'].includes(item.state))return;
@@ -357,9 +362,7 @@ function renderPerformance(){
  }
  const notices=$('#session-notices');
  notices.replaceChildren();
- if(workspace.availableUpdate){
-  notices.append(button(t('Descarregar atualização')+' · '+workspace.availableUpdate,()=>run('updateRuntime')));
- }
+ renderUpdate();
  for(const id of workspace.recoverable||[]){
   const profile=workspace.profiles.find(p=>p.id===id);
   if(!profile)continue;
@@ -380,12 +383,51 @@ $('#google-profile').onclick=()=>{
 };
 $('#performance-mode').onchange=event=>run('performance',{mode:event.target.value});
 $('#backups').onclick=()=>run('backups');
+function renderUpdate(){
+ const {phase,version,changes=[],size,percent}=workspace.update||{};
+ const labels={
+  checking:'A verificar atualizações',current:'Sem novas versões',offline:'Não foi possível verificar as atualizações.',
+  available:'Atualização disponível',failed:'Falha na atualização. Tenta novamente.',
+  waiting:'Fecha os perfis e termina as transferências antes de reiniciar.',
+  downloading:'A descarregar atualização',installing:'A instalar atualização'
+ };
+ const running=['checking','downloading','installing'].includes(phase);
+ const label=labels[phase]?t(labels[phase]):'';
+ const progress=phase==='downloading'?' · '+percent+'%':'';
+ const banner=$('#update-banner');
+ const action=$('#install-update');
+ $('#check-updates').disabled=running||phase==='waiting';
+ action.hidden=!version||running;
+ action.textContent=t('Atualizar e reiniciar');
+ $('#update-result').textContent=label+progress+(version?' · '+version:'');
+ banner.hidden=!version;
+ if(!version){banner.replaceChildren();return;}
+ if(phase==='downloading'&&banner.querySelector('progress')){
+  banner.querySelector('progress').value=percent;
+  banner.querySelector('strong').textContent=label+progress;
+  return;
+ }
+ const details=el('div');
+ const heading=el('strong',label+progress);
+ heading.setAttribute('role','status');
+ details.append(heading,el('div',['Browserland '+version,Math.ceil(size/1048576)+' MB',...changes].join(' · ')));
+ banner.replaceChildren(details);
+ if(phase==='downloading'){
+  const bar=el('progress');
+  bar.max=100;bar.value=percent;
+  bar.setAttribute('aria-label',label);
+  details.append(bar);
+ }
+ if(!running)banner.append(button('Atualizar e reiniciar',()=>run('updateRuntime'),'primary'));
+ if(phase==='downloading'||phase==='waiting')banner.append(button('Cancelar',()=>run('cancelUpdate')));
+}
+$('#install-update').onclick=()=>run('updateRuntime');
 $('#check-updates').onclick=async()=>{
- const b=$('#check-updates');b.disabled=true;
- const status=$('#update-result');status.textContent='…';
- const r=await run('checkUpdates');
- status.textContent=r?(r.version||t('Sem novas versões')):'';
- b.disabled=false;
+ $('#check-updates').disabled=true;
+ $('#update-result').textContent=t('A verificar atualizações');
+ const result=await run('checkUpdates');
+ workspace.update=result||{phase:'offline'};
+ renderUpdate();
 };
 $('#diagnose').onclick=async()=>{
  const b=$('#diagnose');b.disabled=true;

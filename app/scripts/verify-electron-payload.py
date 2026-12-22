@@ -54,7 +54,9 @@ def main():
  if json.loads((payload/'resources/app/package.json').read_text())['version']!=VERSION:raise ValueError('Application version mismatch')
  if windows_product_name(payload/'Browserland.exe')!='Browserland' or windows_product_name(setup)!='Browserland Setup':raise ValueError('Windows product branding mismatch')
  if (payload/'Multi-Browser.exe').exists() or not (payload/'.runtime/chromium/browserland-runtime.json').is_file():raise ValueError('Legacy application filename in current payload')
- result=dict(ok=True,version=VERSION,filesVerified=len(expected),installerSHA256=proof['sha256'],directory=str(destination),installedIntoUserProfile=False,windowsProductBrandingVerified=True)
+ electron=(payload/'version').read_text().strip().lstrip('v')
+ chromium=json.loads((payload/'.runtime/chromium/browserland-runtime.json').read_text(encoding='utf-8-sig'))
+ result=dict(ok=True,version=VERSION,electron=electron,chromium=chromium,filesVerified=len(expected),installerSHA256=proof['sha256'],directory=str(destination),installedIntoUserProfile=False,windowsProductBrandingVerified=True)
  (ROOT/'reference'/f'electron-payload-{VERSION}.json').write_text(json.dumps(result,indent=2))
  print(json.dumps(result),flush=True)
 

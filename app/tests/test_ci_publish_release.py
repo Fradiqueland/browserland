@@ -48,6 +48,12 @@ class PublishReleaseTests(unittest.TestCase):
                 'pinnedShortcutsVerified': True, 'structuralValidation': True, 'commit': 'a' * 40}))
         pkg_proof = self.mac / 'mac-installer-0.22.1.json'
         pkg_data = json.loads(pkg_proof.read_text())
+        engine = {'version': '161.0.8217.0', 'revision': '1771172'}
+        win_path = self.windows / 'electron-payload-0.22.1.json'
+        win = json.loads(win_path.read_text())
+        win.update(electron='44.12.2', chromium=engine)
+        win_path.write_text(json.dumps(win))
+        pkg_data.update(electron='44.12.2', chromium={'arm64': engine, 'x64': engine})
         pkg_data.update(commit='a' * 40, architectures=['x64', 'arm64'],
                         payloadBytesAndLinksVerified=True, nativeInstallationVerified=True,
                         nativeUpgradeVerified=True, profileDataPreserved=True, tutorialMenuVerified=True)
@@ -79,6 +85,11 @@ class PublishReleaseTests(unittest.TestCase):
         writes = [args[1] for args in self.calls if args[0] == 'release' and args[1] in ('create', 'edit')]
         self.assertEqual(writes, ['create', 'edit'])
         self.assertIn('--draft', next(args for args in self.calls if args[:2] == ('release', 'create')))
+        notes = (self.source / 'publication/release-notes.md').read_text()
+        metadata = json.loads(notes.split('<!-- browserland-runtimes ')[1].split(' -->')[0])
+        self.assertEqual(metadata['electron'], '44.12.2')
+        for target in ('darwin-arm64', 'darwin-x64', 'win32-x64'):
+            self.assertEqual(metadata[target]['revision'], '1771172')
         self.assertEqual(len(self.assets), 13)
         for label in ('Windows-Setup', 'Windows-Portable', 'Mac-Universal', 'Mac-DMG', 'Mac-Portable', 'Tutorial'):
             with zipfile.ZipFile(self.source / 'publication' / f'Browserland-{label}.zip') as archive:

@@ -64,6 +64,8 @@ jobs:
       - name: Build and verify Windows installer
         shell: pwsh
         run: ./app/scripts/ci-build-windows.ps1
+      - name: Exercise installed and portable Windows update helpers
+        run: node --test app/tests/update-handoff.test.mjs
       - name: Save Windows packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -158,6 +160,8 @@ jobs:
         env:
           BROWSERLAND_BUILD_ELECTRON: ${{ needs.runtime.outputs.electron }}
         run: python app/scripts/ci-electron.py apply
+      - name: Exercise portable Mac update helper
+        run: node --test app/tests/update-handoff.test.mjs
       - name: Build, install and verify the universal Mac PKG
         env:
           BROWSERLAND_CI_ROOT: ${{ github.workspace }}

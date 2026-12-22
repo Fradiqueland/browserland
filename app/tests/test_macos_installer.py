@@ -52,6 +52,15 @@ class InstallerBoundaries(unittest.TestCase):
         self.assertEqual({a.get('id') for a in doc.findall('.//must-close/app')},
                          {m.APP_ID, 'net.antoniofradique.browserland'})
 
+    def test_postinstall_runs_only_in_a_logged_in_users_gui(self):
+        script = m.POSTINSTALL.decode()
+        self.assertIn('COMMAND_LINE_INSTALL', script)
+        self.assertIn('pgrep -u "$uid" -x Installer', script)
+        self.assertIn('sudo -H -u "#$uid"', script)
+        self.assertIn('--browserland-install-check', script)
+        if os.name == 'posix':
+            m.subprocess.run(['/bin/sh', '-n'], input=m.POSTINSTALL, check=True)
+
     def test_installation_checks_refuse_non_disposable_host(self):
         with patch.dict(os.environ, {'GITHUB_ACTIONS': ''}):
             with self.assertRaisesRegex(RuntimeError, 'disposable'):

@@ -22,6 +22,20 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def runtime_metadata(windows, mac):
+    electron = windows['electron']
+    if electron != mac['electron'] or not re.fullmatch(r'\d+\.\d+\.\d+', electron):
+        raise ValueError('Inconsistent Electron versions')
+    result = {'electron': electron}
+    for target, engine in [('win32-x64', windows['chromium']),
+                           ('darwin-x64', mac['chromium']['x64']),
+                           ('darwin-arm64', mac['chromium']['arm64'])]:
+        if not re.fullmatch(r'\d+(?:\.\d+){3}', engine['version']) or not re.fullmatch(r'[1-9]\d{0,10}', str(engine['revision'])):
+            raise ValueError('Invalid Chromium version')
+        result[target] = {'version': engine['version'], 'revision': str(engine['revision'])}
+    return json.dumps(result, separators=(',', ':'))
+
+
 def publish(source):
     version = json.loads((ROOT / 'package.json').read_text())['version']
     if not re.fullmatch(r'\d+\.\d+\.\d+', version):
@@ -82,6 +96,7 @@ def publish(source):
         if proof_files.get(proof_name, {}).get(key) != actual:
             raise ValueError('Package checksum does not match receipt: ' + path.name)
         hashes[path.name] = actual
+    metadata = runtime_metadata(proof_files[f'electron-payload-{version}.json'], installer)
     tag = 'v' + version
     # Query collections successfully before deciding that the target is absent.
     releases = json.loads(gh('api', '--paginate', '--slurp', f'repos/{repository}/releases?per_page=100'))
@@ -105,8 +120,11 @@ def publish(source):
     notes = out / 'release-notes.md'
     notes.write_text(
         f'## Browserland {version}\n\n'
-        'Choose a performance mode, reorder profiles, restore interrupted sessions and monitor memory in Settings. '
-        'Daily configuration backups and smaller progress updates are included.\n\n'
+        f'<!-- browserland-runtimes {metadata} -->\n\n'
+        'Browserland checks for compatible Electron and Chromium updates during installation and startup. '
+        'Use the update banner to download and verify the next package in the app. '
+        'Close your profiles before restarting. macOS may ask you to approve installation.\n\n'
+        'If you are upgrading from 0.23.0 or earlier, install this version once to enable in-app updates.\n\n'
         'Download a ZIP below and extract it before opening the installer. '
         'The multilingual PDF is included in Browserland-Tutorial.zip.\n\n'
         'Windows: use Windows-Setup.exe for installation and Desktop/Start menu shortcuts, '

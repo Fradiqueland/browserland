@@ -45,6 +45,7 @@ Var DesktopRoot
 Var MenuRoot
 Var PinnedRoot
 Var LegacyUpgrade
+Var ApplyingUpdate
 !define MUI_ABORTWARNING
 !define MUI_ICON "${MB_ICON}"
 !define MUI_UNICON "${MB_ICON}"
@@ -53,6 +54,7 @@ Var LegacyUpgrade
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE CheckUpdateFinish
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -87,6 +89,12 @@ LangString LockedFiles ${LANG_PORTUGUESE} "Existem ficheiros da aplicacao em uti
   ${PREFIX}closed:
  !endif
 !macroend
+
+Function CheckUpdateFinish
+ StrCmp $ApplyingUpdate 42 0 done
+ Abort
+ done:
+FunctionEnd
 
 Function .onInit
  SetShellVarContext current
@@ -384,6 +392,13 @@ Section "Browserland"
  Push "$MenuRoot\Browserland.lnk"
  Call RefreshShortcut
  Call RefreshPinnedShortcuts
+ !ifndef MB_TEST
+  ; Silent in-app upgrades have already checked this exact package.
+  IfSilent check_complete
+  DetailPrint "Checking Electron and Chromium..."
+  ExecWait '"$INSTDIR\Browserland.exe" --browserland-install-check' $ApplyingUpdate
+  check_complete:
+ !endif
 SectionEnd
 
 Function un.onInit

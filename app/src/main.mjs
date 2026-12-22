@@ -21,8 +21,11 @@ import {CLOSE_STANDARD} from './standard-browser.mjs';
 import {pageContextItems,editingItems,webLink} from './page-context-menu.mjs';
 import {Store,validateProfile,safeURL,text,encryptBundle,decryptBundle,configurationBundle,configurationInputs,importProfileConfiguration,cookieForImport,startupURLs,clearPlan,matchesProxyAuthority} from './core.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-import {modes,maintainWorkspace,recoveryJournal,profileMemory,newerVersion,regulateTabs,thaw,reorder,progressEvent,keepDownloads} from './performance.mjs';
-let journal,availableUpdate,updateInFlight;
+import {modes,maintainWorkspace,recoveryJournal,profileMemory,regulateTabs,thaw,reorder,progressEvent,keepDownloads} from './performance.mjs';
+import {installation,localChromium,UpdateService} from './updates.mjs';
+import {handoff} from './update-handoff.mjs';
+let journal,updater;
+const chromium=localChromium(root);
 const applicationVersion=JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version;
 const dataRoot=applicationDataDirectory({appRoot:root,packaged:app.isPackaged,override:environmentValue('DATA')});
 mkdirSync(dataRoot,{recursive:true});mkdirSync(join(dataRoot,'engine'),{recursive:true});app.setPath('userData',join(dataRoot,'engine'));app.setName(encryptionApplicationName(dataRoot));app.setAboutPanelOptions({applicationName:APPLICATION_NAME,applicationVersion});if(process.platform==='win32')app.setAppUserModelId(APPLICATION_ID);
@@ -45,9 +48,9 @@ const nativeBrowsers=new NativeBrowsers({appRoot:root,dataRoot,headlessByDefault
 const browsers=new Map(),sessions=new Map(),trusted=new Set(),webOwners=new Map(),errors=[];
 function profilePath(id){if(!/^[0-9a-f-]{36}$/i.test(id))throw Error('Identificador inválido.');return join(dataRoot,'profiles',id);}
 function publicProfile(p){const {proxySecret,...value}=p;return {...value,hasProxyPassword:!!proxySecret,engine:p.engine||'embedded',standardRunning:nativeBrowsers.isStandard(p.id),busy:profileTasks.has(p.id),running:browsers.has(p.id)||nativeBrowsers.has(p.id)||profileClosures.has(p.id)};}
-function state(){return {...store.state,recoverable:[...journal?.pending||[]],availableUpdate,profiles:store.state.profiles.map(publicProfile),runtime:{version:applicationVersion,electron:process.versions.electron,chromium:process.versions.chrome,nativeEngines:nativeBrowsers.available()},errors:errors.slice(-10)};}
+function state(){return {...store.state,recoverable:[...journal?.pending||[]],update:updater?.status,profiles:store.state.profiles.map(publicProfile),runtime:{version:applicationVersion,electron:process.versions.electron,chromium:chromium?.version||process.versions.chrome,nativeEngines:nativeBrowsers.available()},errors:errors.slice(-10)};}
 function broadcast(){if(manager&&!manager.isDestroyed())manager.webContents.send('workspace-changed',state());for(const b of browsers.values())update(b);}
-function uiText(key){return translate(key,store?.state.settings.language||'en');}
+function uiText(key){return translate(key,store?.state.settings.language||normalizeLanguage(app.getLocale().split('-')[0]));}
 function uiMessage(key,values){return uiText(key).replace(/\{(\w+)\}/g,(_,name)=>String(values[name]??''));}
 function report(e){if(errors.length>=30)errors.shift();errors.push({at:new Date().toISOString(),message:String(e.message||e)});broadcast();}
 function failIfRunning(id){profileTasks.assertAvailable(id);if(store.state.downloads.some(d=>d.profileId===id&&downloads.has(d.id)))throw Error('Termine ou cancele as transferencias deste perfil antes de o alterar.');if(browsers.has(id)||openingProfiles.has(id)||nativeBrowsers.has(id)||profileClosures.has(id))throw Error('Feche este perfil antes de alterar a configuração.');}
@@ -266,17 +269,19 @@ async function stopAllProfiles(){
  const ids=new Set([...browsers.keys(),...openingProfiles.keys(),...nativeBrowsers.records.keys(),...nativeBrowsers.opening.keys(),...profileClosures.keys()]);
  await settleOperations([...ids].map(id=>()=>stopProfile(id)),'Fechar perfis');
 }
-export function quitApplication(code=0){
+export function quitApplication(code=0,onClosed){
  if(quitPromise)return quitPromise;
  quitting=true;process.exitCode=code;
  quitPromise=(async()=>{
   try{
+   if(!onClosed)await updater?.cancel();
    trace('Guardar perfis e encerrar documentos');
    await bounded(Promise.allSettled([...importJobs]),'concluir importacoes antes de sair',60000);
    await bounded(profileTasks.settle(),'concluir operacoes de perfis antes de sair',60000);
    await stopAllProfiles();
    await settleOperations([...sessions.values()].map(ses=>async()=>{ses.flushStorageData();await bounded(ses.cookies.flushStore(),'guardar cookies antes de sair',10000);await bounded(ses.closeAllConnections(),'fechar ligacoes antes de sair',10000);}), 'Guardar sessoes');
    await settleOperations(BrowserWindow.getAllWindows().filter(w=>w!==manager).map(w=>()=>closeWindow(w,'fechar janela da aplicacao')),'Fechar janelas');
+   if(onClosed)await onClosed();
    closingManager=true;await closeWindow(manager,'fechar gestor');
    trace('Janelas e documentos fechados; app.quit');
    if(code)app.exit(code);else app.quit();
@@ -386,21 +391,44 @@ function browserMenu(record){
   {label:uiText('Fechar janela'),click:()=>record.window.close()}
  ]).popup({window:record.window});
 }
-function checkForUpdates(){
- if(updateInFlight)return updateInFlight;
- updateInFlight=(async()=>{
-  const response=await net.fetch('https://api.github.com/repos/Fradiqueland/browserland/releases/latest',{
-   credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)
-  });
-  if(!response.ok)throw Error('GitHub HTTP '+response.status);
-  const release=await response.json();
-  const version=String(release.tag_name).replace(/^v/,'');
-  const name=process.platform==='darwin'?'Browserland-Mac-Universal.zip':'Browserland-Windows-Setup.zip';
-  if(!/^\d+\.\d+\.\d+$/.test(version)||release.draft||release.prerelease)throw Error('Invalid release');
-  availableUpdate=newerVersion(version,applicationVersion)&&release.assets.some(a=>a.name===name&&a.size>1000000)?version:null;
-  broadcast();return {version:availableUpdate};
- })().finally(()=>{updateInFlight=null;});
- return updateInFlight;
+function createUpdater(duringSetup){
+ const target=installation({singleFile:environmentValue('SINGLE_FILE')});
+ if(!target)return;
+ return new UpdateService({
+  request:globalThis.fetch,
+  current:{version:applicationVersion,electron:process.versions.electron,chromium,
+   target:process.platform+'-'+process.arch,kind:target.kind},
+  directory:app.getPath('temp'),
+  busy:()=>Boolean(browsers.size||nativeBrowsers.records.size||openingProfiles.size||
+   downloads.size||importJobs.size||bookmarkEditors.size||quitPrompt),
+  notify:status=>{
+   if(manager&&!manager.isDestroyed())manager.webContents.send('workspace-changed',{type:'update',status});
+   if(duringSetup&&status.phase==='downloading')duringSetup.update(status.percent,uiText('A descarregar atualização'));
+  },
+  install:async(plan,file)=>{
+   const start=()=>handoff({file,plan,installation:target,reopen:!duringSetup,failure:uiText('Falha na atualização. Tenta novamente.')});
+   if(duringSetup)return start();
+   if(quitting)throw Error('Closing');
+   await quitApplication(0,start);
+  }
+ });
+}
+async function checkInstallation(){
+ const progress=await startupProgress({root});
+ progress.update(5,uiText('A verificar atualizações'));
+ updater=createUpdater(progress);
+ const status=await updater?.check();
+ if(!status?.changes?.length)return;
+ const {response}=await dialog.showMessageBox({
+  type:'info',title:'Browserland',message:uiText('O Browserland vai atualizar os componentes incluídos.'),
+  detail:['Browserland '+status.version,...status.changes].join('\n'),
+  buttons:['Atualizar agora','Cancelar'].map(uiText),defaultId:0,cancelId:1
+ });
+ if(response!==0)return;
+ await updater.apply();
+ if(updater.status.phase==='failed')await dialog.showMessageBox({
+  type:'warning',title:'Browserland',message:uiText('Falha na atualização. Tenta novamente.')
+ });
 }
 async function runMaintenance(){
  const idle=modes[store.state.settings.performance].idleMinutes;
@@ -438,12 +466,12 @@ const actions={
   const memory=await profileMemory(roots).catch(()=>roots.map(({id})=>({id,mb:null})));
   return {memory,engines:nativeBrowsers.available(),downloads:downloads.size};
  },
- checkUpdates:checkForUpdates,
- updateRuntime:async()=>{
-  if(!availableUpdate)return;
-  const name=process.platform==='darwin'?'Browserland-Mac-Universal.zip':'Browserland-Windows-Setup.zip';
-  await shell.openExternal('https://github.com/Fradiqueland/browserland/releases/latest/download/'+name);
+ checkUpdates:async()=>{
+  if(!updater)return {phase:'offline'};
+  return updater.check();
  },
+ updateRuntime:()=>{if(!quitting)return updater?.apply();},
+ cancelUpdate:()=>updater?.cancel(),
  appearance:d=>{if(!['modern','classic'].includes(d.appearance))throw Error('Estilo de interface invalido.');store.state.settings.appearance=d.appearance;store.save();broadcast();return state();},
  authorWebsite:async()=>{await shell.openExternal('https://AntonioFradique.net');return {opened:true};},
  pdfTutorial:async()=>{await shell.openExternal('https://antoniofradique.net/browserland-pdf-tutorial');return {opened:true};},
@@ -602,6 +630,10 @@ app.on('before-quit',event=>{if(!closingManager&&manager&&!manager.isDestroyed()
 app.on('window-all-closed',()=>{if(!quitting&&!nativeBrowsers.records.size)app.quit();});
 app.on('will-quit',()=>trace('Evento will-quit'));app.on('quit',(_event,code)=>trace('Evento quit: '+code));
 app.whenReady().then(async()=>{
+ if(!isTest&&app.isPackaged&&process.argv.includes('--browserland-install-check')){
+  try{await checkInstallation();}finally{app.exit(updater?.status.phase==='installing'?42:0);}
+  return;
+ }
  const startup=await startupProgress({root,isTest});startup.update(45,'Loading saved settings');
  if(process.platform==='darwin')app.dock?.setIcon(join(root,'ui','assets','app-icon.png'));
  store=new Store(dataRoot);
@@ -611,8 +643,14 @@ app.whenReady().then(async()=>{
   backup();setInterval(backup,3600000).unref();
   setInterval(()=>runMaintenance().catch(report),60000).unref();
   if(!process.argv.includes('--ui-suite')){
-   const check=()=>checkForUpdates().catch(()=>{});
-   setTimeout(check,15000).unref();setInterval(check,86400000).unref();
+   try{
+    updater=createUpdater();
+    if(updater){
+     const check=()=>updater.check().catch(report);
+     setTimeout(check,1500).unref();
+     setInterval(check,86400000).unref();
+    }
+   }catch(error){report(error);}
   }
  }
  for(const d of store.state.downloads||[])if(['progressing','paused'].includes(d.state))d.state='interrupted';nativeTheme.themeSource=store.state.settings.theme;

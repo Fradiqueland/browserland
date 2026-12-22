@@ -33,7 +33,7 @@ Each profile has its own local browsing data. You can group profiles, pin freque
 
 ## Working with profiles
 
-| In the 0.23 series | How to use it |
+| Feature | How to use it |
 | --- | --- |
 | Performance | In Settings, choose Economy (5 minutes), Balanced (20 minutes) or Maximum performance (no automatic suspension). The timer applies to eligible hidden tabs in the embedded browser. Full browsers manage their own tabs. |
 | Memory | Run diagnostics in Settings for an estimated memory snapshot of open profiles and a check for missing browsers. |
@@ -42,7 +42,11 @@ Each profile has its own local browsing data. You can group profiles, pin freque
 
 ## Updating safely
 
-Close all profile windows and the manager first. Back up your data directory before changing installation type.
+**From 0.24.0 onwards**, Browserland checks the latest stable Browserland release on startup and once a day. Choose **Update and restart** in the banner or use **Settings → Check for updates**. The banner lists compatible Electron and Chromium upgrades for your platform. You can cancel a download, or close active profiles and finish transfers before restarting.
+
+The app downloads the matching installer or portable package and checks its size and SHA-256 against the GitHub release. On macOS, follow the system installer prompts for a PKG update. An interactive installation also checks the bundled components and offers a newer verified package when necessary. These checks cover components shipped with Browserland. Installed copies of Chrome and Edge manage their own updates.
+
+**First upgrade from 0.23.0 or earlier** — download the matching package above once. Close all profile windows and the manager first. Back up your data directory before changing installation type.
 
 - **Windows** — run Setup over the previous EXE installation. It reuses the registered directory and preserves the data folder. For an older MSI installation, back up your data and uninstall the MSI through Windows Settings first.
 - **Mac installer** — the PKG installs in Applications. Profiles live in `~/Library/Application Support/Browserland`.

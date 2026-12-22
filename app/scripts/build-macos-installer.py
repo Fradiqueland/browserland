@@ -38,6 +38,19 @@ unified = module('pkg_unified', ROOT / 'scripts/build-macos-unified.py')
 base = unified.base
 
 
+# Only an interactive install may start the GUI. Execute the check as the
+# console user, never as the privileged Installer process.
+POSTINSTALL = b"""#!/bin/sh
+[ "$3" = / ] || exit 0
+[ "$COMMAND_LINE_INSTALL" != 1 ] || exit 0
+uid=$(/usr/bin/stat -f %u /dev/console) || exit 0
+[ "$uid" -ge 501 ] || exit 0
+/usr/bin/pgrep -u "$uid" -x Installer >/dev/null || exit 0
+/bin/launchctl asuser "$uid" /usr/bin/sudo -H -u "#$uid" /usr/bin/open -n /Applications/Browserland.app --args --browserland-install-check
+exit 0
+"""
+
+
 def installed_launcher(commands=None):
     source = unified.launcher_script(commands)
     old = 'BROWSERLAND_DATA=${BROWSERLAND_DATA:-${MULTIBROWSER_DATA:-"$portable_dir/data"}}'
@@ -220,6 +233,11 @@ def build(source, receipt, output, verify_install=False):
                         dataDirectory='~/Library/Application Support/Browserland',
                         launcherSha256=hashlib.sha256(installed_launcher().encode()).hexdigest())
         verification.write_text(json.dumps(metadata, indent=2), encoding='utf-8')
+        chromium = {}
+        for arch in ('x64', 'arm64'):
+            manifest = app / 'Contents/Resources/runtimes' / arch / '.runtime/chromium/browserland-runtime.json'
+            chromium[arch] = json.loads(manifest.read_text())
+        electron = json.loads((ROOT / 'package.json').read_bytes())['config']['electronVersion']
         expected = inventory(app)
         components = work / 'components.plist'
         run(['/usr/bin/pkgbuild', '--analyze', '--root', payload, components])
@@ -228,10 +246,15 @@ def build(source, receipt, output, verify_install=False):
             item.update(BundleIsRelocatable=False, BundleIsVersionChecked=True,
                         BundleOverwriteAction='upgrade')
         components.write_bytes(plistlib.dumps(settings))
+        scripts_dir = work / 'scripts'
+        scripts_dir.mkdir()
+        postinstall = scripts_dir / 'postinstall'
+        postinstall.write_bytes(POSTINSTALL)
+        postinstall.chmod(0o755)
         component = work / 'Browserland.pkg'
         run(['/usr/bin/pkgbuild', '--root', payload, '--component-plist', components,
              '--identifier', IDENTIFIER, '--version', version, '--install-location',
-             '/Applications', '--ownership', 'recommended', component])
+             '/Applications', '--ownership', 'recommended', '--scripts', scripts_dir, component])
         definition = work / 'Distribution.xml'
         definition.write_bytes(distribution(version, minimum))
         resources = work / 'Resources'
@@ -245,7 +268,7 @@ def build(source, receipt, output, verify_install=False):
             '<h2>Already using a portable version?</h2><p>Back up its complete data folder. '
             'After closing every window, copy that folder to the location above before '
             'first launch. Do not overwrite an existing workspace. Keep the original backup.</p>'
-            '<p>Electron and Chromium are included. No extra runtime installation is needed.</p>'), encoding='utf-8')
+            '<p>Browserland checks for compatible Electron and Chromium updates after installation.</p>'), encoding='utf-8')
         (resources / 'conclusion.html').write_text(html(
             '<h1>Ready to use Browserland</h1><p>Open Browserland from Applications. '
             'The application selects the native Intel or Apple Silicon runtime automatically.</p>'
@@ -263,8 +286,10 @@ def build(source, receipt, output, verify_install=False):
         if package_info.get('install-location') != '/Applications' or package_info.get('version') != version:
             raise ValueError('Incorrect package version or install destination')
         scripts = package_info.find('scripts')
-        if scripts is not None and len(scripts):
+        if scripts is None or [s.tag for s in scripts] != ['postinstall']:
             raise ValueError('Unexpected installer scripts')
+        if (expanded / 'Browserland.pkg/Scripts/postinstall').read_bytes() != POSTINSTALL:
+            raise ValueError('Unexpected post-install check')
         if (expanded / 'Distribution').read_bytes().find(b'x86_64,arm64') == -1:
             raise ValueError('Distribution is not universal')
         native = native_check(candidate, expected, version) if verify_install else {}
@@ -272,7 +297,7 @@ def build(source, receipt, output, verify_install=False):
     report = dict(ok=True, version=version, file=str(output), bytes=output.stat().st_size,
                   sha256=base.digest(output), sourceSHA256=base.digest(source),
                   commit=os.environ.get('GITHUB_SHA'), architectures=['x64', 'arm64'],
-                  payloadFilesVerified=len(expected), payloadBytesAndLinksVerified=True,
+                  electron=electron, chromium=chromium, payloadFilesVerified=len(expected), payloadBytesAndLinksVerified=True,
                   installLocation='/Applications/Browserland.app', minimumMacOS=minimum,
                   profileDirectory='~/Library/Application Support/Browserland',
                   portableDataMigratedAutomatically=False, signed=False, notarized=False, **native)
